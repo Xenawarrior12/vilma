@@ -1,0 +1,28 @@
+# segredos e credenciais
+.env
+config/google_credentials.json
+config/google_token.json
+# gerado pelo scripts/pipefy_setup.py para cada organização
+config/pipefy_ids.json
+
+# dados locais (o log de auditoria e o estado do bot guardam mensagens e chat_ids)
+data/real/
+data/*.db
+data/bot_estado.json
+data/*.log
+
+# Foto da ficha real: contém dados de paciente. Nunca versionar.
+20230621_121125.jpg
+*.jpg
+*.jpeg
+*.heic
+!docs/marca/*.jpg
+
+# ambiente
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.obsidian/
+Cuidado/
