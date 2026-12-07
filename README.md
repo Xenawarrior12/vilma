@@ -58,9 +58,9 @@ Implementation notes:
 
 ## Metrics management
 
-![Service dashboard: requests, time to first answer by urgency, resolution time, calls, volume per discipline, request types, hours of demand and AI quality](docs/exemplos/painel-metricas.png)
+![Service dashboard: requests, time to first answer by urgency, resolution time, calls, volume per discipline, request types, hours of demand and AI quality](docs/exemplos/service-dashboard.png)
 
-Every interaction is already an event in the audit log, and every request is a card in Pipefy, so the service can be managed by numbers instead of impressions. The dashboard above is a design with fictional data ([docs/painel.html](docs/painel.html)) showing what a palliative team lead would track:
+Every interaction is already an event in the audit log, and every request is a card in Pipefy, so the service can be managed by numbers instead of impressions. The dashboard above is a design with fictional data ([docs/dashboard.html](docs/dashboard.html); Portuguese version: [docs/painel.html](docs/painel.html)) showing what a palliative team lead would track:
 
 - **Demand:** requests per week, by urgency, by type, and by time of day (which shapes the on-call roster).
 - **Responsiveness:** time to first answer against the agreed deadline for each urgency, time to resolution, overdue and unreviewed requests.
@@ -129,7 +129,7 @@ Você é médico paliativista, lidera uma equipe de cuidados paliativos ou coord
 
 - **Processo sob medida:** as etapas, os campos, os prazos por urgência e quem responde cada tipo de pedido são configurados no Pipefy com a sua equipe, e ajustados durante o uso.
 - **Integração com o que vocês já usam:** e-mail, WhatsApp, agenda, prontuário eletrônico e sistemas internos.
-- **Painel de métricas** do atendimento para a coordenação.
+- **Painel de métricas** do atendimento para a coordenação ([exemplo](docs/exemplos/painel-metricas.png)).
 - **Interface própria**, quando o processo estiver validado.
 
 Customizações de processo e integrações com outros sistemas são possíveis. Para conversar sobre um piloto e receber um orçamento, entre em contato pelo [perfil no GitHub](https://github.com/Xenawarrior12) ou abra uma [issue neste repositório](https://github.com/Xenawarrior12/vilma/issues/new?title=Contato%20-%20piloto%20Vilma).
