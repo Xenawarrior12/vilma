@@ -1,8 +1,8 @@
-"""Importa para a trilha de auditoria o que a equipe faz direto no Pipefy.
+"""Imports into the audit log what the team does directly in Pipefy.
 
-O bot registra na hora o que passa por ele (mensagens, anexos, entregas).
-Mudanças de fase e comentários feitos pela equipe na interface do Pipefy são
-trazidos por aqui, com `origem_id` estável para não duplicar.
+The bot records what goes through it right away (messages, attachments, deliveries).
+Phase changes and comments the team makes in the Pipefy interface are brought in
+here, with a stable `source_id` so nothing is recorded twice.
 """
 
 from __future__ import annotations
@@ -10,11 +10,11 @@ from __future__ import annotations
 import os
 from datetime import datetime
 
-from .eventos import Evento, RegistroEventos
+from .events import Event, EventLog
 
 URL = "https://api.pipefy.com/graphql"
 
-CONSULTA_CARD = """
+CARD_QUERY = """
 query($id: ID!) {
   card(id: $id) {
     id
@@ -30,49 +30,49 @@ def _dt(txt: str) -> datetime:
     return datetime.fromisoformat(txt.replace("Z", "+00:00"))
 
 
-def eventos_do_card(card: dict, paciente_id: str) -> list[Evento]:
-    """Converte o JSON de um card do Pipefy em eventos de auditoria."""
-    sid = str(card["id"])
-    evs: list[Evento] = []
-    historico = sorted(card.get("phases_history", []), key=lambda h: h["firstTimeIn"])
-    anterior = None
-    for h in historico:
-        fase = h["phase"]["name"]
-        if anterior is not None:
-            evs.append(Evento(
-                ts=_dt(h["firstTimeIn"]), paciente_id=paciente_id, solicitacao_id=sid,
-                tipo="fase_alterada", ator_tipo="equipe", ator_nome="Equipe (Pipefy)",
-                dados={"de": anterior, "para": fase},
-                origem_id=f"pipefy:{sid}:fase:{fase}:{h['firstTimeIn']}",
+def card_events(card: dict, patient_id: str) -> list[Event]:
+    """Turns a Pipefy card's JSON into audit events."""
+    rid = str(card["id"])
+    evs: list[Event] = []
+    history = sorted(card.get("phases_history", []), key=lambda h: h["firstTimeIn"])
+    prev = None
+    for h in history:
+        phase = h["phase"]["name"]
+        if prev is not None:
+            evs.append(Event(
+                ts=_dt(h["firstTimeIn"]), patient_id=patient_id, request_id=rid,
+                type="phase_changed", actor_type="team", actor_name="Team (Pipefy)",
+                data={"from": prev, "to": phase},
+                source_id=f"pipefy:{rid}:phase:{phase}:{h['firstTimeIn']}",
             ))
-        anterior = fase
+        prev = phase
     for c in card.get("comments", []):
-        evs.append(Evento(
-            ts=_dt(c["created_at"]), paciente_id=paciente_id, solicitacao_id=sid,
-            tipo="nota_equipe", ator_tipo="equipe",
-            ator_nome=(c.get("author") or {}).get("name", "Equipe"),
-            conteudo=c.get("text", ""),
-            origem_id=f"pipefy:{sid}:comentario:{c['id']}",
+        evs.append(Event(
+            ts=_dt(c["created_at"]), patient_id=patient_id, request_id=rid,
+            type="team_note", actor_type="team",
+            actor_name=(c.get("author") or {}).get("name", "Team"),
+            content=c.get("text", ""),
+            source_id=f"pipefy:{rid}:comment:{c['id']}",
         ))
     return evs
 
 
-def importar_card(registro: RegistroEventos, card: dict, paciente_id: str) -> int:
-    """Grava os eventos novos do card. Retorna quantos entraram."""
-    return sum(1 for ev in eventos_do_card(card, paciente_id) if registro.registrar(ev))
+def import_card(log: EventLog, card: dict, patient_id: str) -> int:
+    """Stores the card's new events. Returns how many were added."""
+    return sum(1 for ev in card_events(card, patient_id) if log.record(ev))
 
 
-def buscar_card(card_id: str, token: str | None = None) -> dict:
+def fetch_card(card_id: str, token: str | None = None) -> dict:
     import requests
 
     r = requests.post(
         URL,
-        json={"query": CONSULTA_CARD, "variables": {"id": card_id}},
+        json={"query": CARD_QUERY, "variables": {"id": card_id}},
         headers={"Authorization": f"Bearer {token or os.environ['PIPEFY_API_TOKEN']}"},
         timeout=30,
     )
     r.raise_for_status()
-    corpo = r.json()
-    if corpo.get("errors"):
-        raise RuntimeError(corpo["errors"])
-    return corpo["data"]["card"]
+    body = r.json()
+    if body.get("errors"):
+        raise RuntimeError(body["errors"])
+    return body["data"]["card"]

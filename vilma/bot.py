@@ -1,16 +1,17 @@
-"""Bot da Vilma no Telegram (v1).
+"""Vilma's Telegram bot (v1).
 
     .venv/bin/python -m vilma.bot
 
-Fluxos:
-- /vincular CÓDIGO → nome → termo → cuidador vinculado ao paciente
-- mensagem (texto, foto, PDF) → urgência por botões → IA completa e resume → card no Pipefy
-- mensagens em sequência viram um pedido só: o bot espera 60 s sem mensagem nova antes de agir
-- se o paciente já tem pedido aberto, a família escolhe por botão se é o mesmo assunto (a IA só sugere);
-  sendo o mesmo, vira comentário no card, que volta para "Aguardando equipe" se estava respondido
-- 🔴 → orientação de intercorrências escrita pela equipe (texto fixo, sem IA) + card com etiqueta
-- a cada 30 s: respostas e pedidos da equipe no Pipefy são entregues a todos os cuidadores
-- /urgente, /status, /cancelar, /ajuda
+Flows:
+- /link CODE → name → terms → caregiver linked to the patient
+- message (text, photo, PDF) → urgency buttons → AI asks follow-ups and summarizes → Pipefy card
+- messages sent in a row become one request: the bot waits 60 s without a new message before acting
+- if the patient already has an open request, the family picks with a button whether it is the same
+  subject (the AI only suggests); if so, it becomes a comment on the card, which goes back to
+  "Waiting for team" if it had been answered
+- 🔴 → crisis plan written by the team (fixed text, no AI) + card with a red label
+- every 30 s: answers and requests from the team in Pipefy are delivered to every caregiver
+- /urgent, /status, /cancel, /help
 """
 
 from __future__ import annotations
@@ -25,479 +26,478 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-RAIZ = Path(__file__).resolve().parents[1]
-load_dotenv(RAIZ / ".env")
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")
 
-from .eventos import Evento, RegistroEventos, agora_utc  # noqa: E402
-from .notificacoes import Notificador  # noqa: E402
-from .pipefy import Cuidador, Paciente, Pipefy  # noqa: E402
+from .events import Event, EventLog, now_utc  # noqa: E402
+from .notifications import Notifier  # noqa: E402
+from .pipefy import Pipefy  # noqa: E402
 from .telegram import Telegram  # noqa: E402
-from .triagem import Triador  # noqa: E402
+from .triage import Triager  # noqa: E402
 
 log = logging.getLogger("vilma")
-ESTADO = RAIZ / "data" / "bot_estado.json"
-BOT = "Bot Vilma"
-JANELA = 60            # segundos sem mensagem nova para considerar que a família terminou de escrever
-ESPERA_RESPOSTAS = 600  # sem resposta às perguntas da IA, o pedido segue para a equipe mesmo assim
-VOLTAM_PARA_EQUIPE = ("Respondido", "Aguardando família")
+STATE = ROOT / "data" / "bot_state.json"
+BOT = "Vilma bot"
+WINDOW = 60           # seconds without a new message before assuming the family finished writing
+ANSWER_WAIT = 600     # with no answer to the AI's questions, the request goes to the team anyway
+BACK_TO_TEAM = ("Answered", "Waiting for family")
 
-URG = {"r": ("🔴 Urgente agora", "vermelho"), "y": ("🟡 Hoje", "amarelo"), "g": ("🟢 Pode esperar", "verde")}
-ETIQUETA = {"r": "🔴 Urgente", "y": "🟡 Hoje", "g": "🟢 Pode esperar"}
-BOTOES_URG = [[("🔴 Agora", "urg:r"), ("🟡 Hoje", "urg:y"), ("🟢 Pode esperar", "urg:g")]]
+URG = {"r": ("🔴 Urgent now", "red"), "y": ("🟡 Today", "amber"), "g": ("🟢 Can wait", "green")}
+LABEL = {"r": "🔴 Urgent", "y": "🟡 Today", "g": "🟢 Can wait"}
+URG_BUTTONS = [[("🔴 Now", "urg:r"), ("🟡 Today", "urg:y"), ("🟢 Can wait", "urg:g")]]
 
-AJUDA = ("Como usar a Vilma:\n"
-         "• Escreva sua dúvida ou pedido. Pode mandar fotos e PDF.\n"
-         "• Escolha a urgência nos botões.\n"
-         "• A resposta da equipe chega aqui, para todos os cuidadores.\n\n"
-         "/urgente mostra a orientação da equipe para emergências\n"
-         "/status mostra os pedidos em aberto\n"
-         "/cancelar descarta um pedido que ainda não foi enviado\n\n"
-         "A Vilma não é um serviço de emergência.")
+HELP = ("How to use Vilma:\n"
+        "• Write your question or request. You can send photos and PDFs.\n"
+        "• Choose the urgency with the buttons.\n"
+        "• The team's answer arrives here, for every caregiver.\n\n"
+        "/urgent shows the team's plan for emergencies\n"
+        "/status shows your open requests\n"
+        "/cancel discards a request that hasn't been sent yet\n\n"
+        "Vilma is not an emergency service.")
 
 
-def termo(nome_paciente: str) -> str:
-    return (f"Antes de começar, um combinado:\n\n"
-            f"• A Vilma é um canal para falar com a equipe de cuidados paliativos de {nome_paciente}. "
-            f"Não é um serviço de emergência.\n"
-            f"• Suas mensagens ficam registradas e são compartilhadas com a equipe e com os outros "
-            f"cuidadores vinculados.\n"
-            f"• Uma IA organiza os pedidos para a equipe. Ela não dá orientações: quem responde é sempre a equipe.\n\n"
-            f"Você aceita?")
+def terms(patient_name: str) -> str:
+    return (f"Before we start, an agreement:\n\n"
+            f"• Vilma is a channel to talk with {patient_name}'s palliative care team. "
+            f"It is not an emergency service.\n"
+            f"• Your messages are recorded and shared with the team and with the other "
+            f"linked caregivers.\n"
+            f"• An AI organizes requests for the team. It does not give advice: the team always answers.\n\n"
+            f"Do you agree?")
 
 
 class Bot:
-    def __init__(self, tg: Telegram, pipefy: Pipefy, triador: Triador, registro: RegistroEventos,
-                 estado_path: Path = ESTADO):
-        self.tg, self.pf, self.ia, self.reg = tg, pipefy, triador, registro
-        self.estado_path = estado_path
-        self.st = json.loads(estado_path.read_text(encoding="utf-8")) if estado_path.exists() else {}
+    def __init__(self, tg: Telegram, pipefy: Pipefy, triager: Triager, log_: EventLog,
+                 state_path: Path = STATE):
+        self.tg, self.pf, self.ai, self.log = tg, pipefy, triager, log_
+        self.state_path = state_path
+        self.st = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
         self.st.setdefault("offset", None)
         self.st.setdefault("chats", {})
         self.st.setdefault("seq", 0)
-        self.st.setdefault("entregues", [])
-        self.notif = Notificador(registro, _CanalTg(tg))
+        self.st.setdefault("delivered", [])
+        self.notifier = Notifier(log_, _TgChannel(tg))
 
-    # ------------------------------------------------------------ estado
+    # ------------------------------------------------------------ state
 
-    def salvar(self) -> None:
-        self.estado_path.parent.mkdir(parents=True, exist_ok=True)
-        self.estado_path.write_text(json.dumps(self.st, ensure_ascii=False, indent=1), encoding="utf-8")
+    def save(self) -> None:
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        self.state_path.write_text(json.dumps(self.st, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def chat(self, chat_id) -> dict:
-        return self.st["chats"].setdefault(str(chat_id), {"etapa": "inicio"})
+        return self.st["chats"].setdefault(str(chat_id), {"stage": "start"})
 
-    def vinculo(self, chat_id) -> dict | None:
+    def link(self, chat_id) -> dict | None:
         c = self.chat(chat_id)
-        if c.get("paciente_id"):
+        if c.get("patient_id"):
             return c
-        cuid = self.pf.cuidador_por_chat(str(chat_id))
-        if cuid and cuid.paciente_ids:
-            pac = self.pf.paciente(cuid.paciente_ids[0])
-            c.update(etapa="livre", paciente_id=pac.record_id, prontuario=pac.prontuario,
-                     cuidador_id=cuid.record_id, nome=cuid.nome)
+        cg = self.pf.caregiver_by_chat(str(chat_id))
+        if cg and cg.patient_ids:
+            pat = self.pf.patient(cg.patient_ids[0])
+            c.update(stage="idle", patient_id=pat.record_id, record_number=pat.record_number,
+                     caregiver_id=cg.record_id, name=cg.name)
             return c
         return None
 
-    def ev(self, pront: str, tipo: str, ator: str, nome: str, conteudo: str = "", sid: str | None = None,
-           **dados) -> None:
-        self.reg.registrar(Evento(agora_utc(), pront, tipo, ator, nome, conteudo, sid, dados))
+    def ev(self, record: str, type_: str, actor: str, name: str, content: str = "", rid: str | None = None,
+           **data) -> None:
+        self.log.record(Event(now_utc(), record, type_, actor, name, content, rid, data))
 
-    def cuidadores(self, paciente_id: str) -> list[dict]:
-        return [c.como_dict() for c in self.pf.cuidadores(paciente_id)]
+    def caregivers(self, patient_id: str) -> list[dict]:
+        return [c.as_dict() for c in self.pf.caregivers(patient_id)]
 
-    # ------------------------------------------------------------ entrada
+    # ------------------------------------------------------------ input
 
-    def tratar(self, upd: dict) -> None:
+    def handle(self, upd: dict) -> None:
         if "callback_query" in upd:
-            return self._botao(upd["callback_query"])
+            return self._button(upd["callback_query"])
         msg = upd.get("message")
         if not msg:
             return
         chat_id = msg["chat"]["id"]
-        texto = (msg.get("text") or msg.get("caption") or "").strip()
+        text = (msg.get("text") or msg.get("caption") or "").strip()
         c = self.chat(chat_id)
 
-        if texto.startswith("/start") or texto.startswith("/ajuda"):
-            if self.vinculo(chat_id):
-                return self.tg.enviar(chat_id, AJUDA)
-            return self.tg.enviar(chat_id, "Olá! Eu sou a Vilma, o canal entre a família e a equipe de cuidados "
-                                           "paliativos.\n\nPara começar, envie /vincular seguido do código que a equipe "
-                                           "passou. Exemplo: /vincular HX4K9P")
-        if texto.startswith("/vincular"):
-            partes = texto.split()
-            if len(partes) < 2:
-                return self.tg.enviar(chat_id, "Envie o código junto. Exemplo: /vincular HX4K9P")
-            pac = self.pf.paciente_por_codigo(partes[1])
-            if not pac or not pac.ativo:
-                return self.tg.enviar(chat_id, "Não encontrei um paciente ativo com esse código. Confira com a equipe.")
-            if not pac.consentimento_ok:
-                return self.tg.enviar(chat_id, "O cadastro ainda não está liberado para cuidadores. Fale com a equipe.")
+        if text.startswith("/start") or text.startswith("/help"):
+            if self.link(chat_id):
+                return self.tg.send(chat_id, HELP)
+            return self.tg.send(chat_id, "Hi! I'm Vilma, the channel between the family and the palliative "
+                                         "care team.\n\nTo start, send /link followed by the code the team "
+                                         "gave you. Example: /link HX4K9P")
+        if text.startswith("/link"):
+            parts = text.split()
+            if len(parts) < 2:
+                return self.tg.send(chat_id, "Send the code with it. Example: /link HX4K9P")
+            pat = self.pf.patient_by_code(parts[1])
+            if not pat or not pat.active:
+                return self.tg.send(chat_id, "I couldn't find an active patient with that code. Please check with the team.")
+            if not pat.consent_ok:
+                return self.tg.send(chat_id, "This record isn't open to caregivers yet. Please talk to the team.")
             c.clear()
-            c.update(etapa="vincular_nome", paciente_id=pac.record_id, prontuario=pac.prontuario,
-                     paciente_nome=pac.primeiro_nome)
-            return self.tg.enviar(chat_id, f"Encontrei o cadastro de {pac.primeiro_nome}. Qual é o seu nome?")
+            c.update(stage="link_name", patient_id=pat.record_id, record_number=pat.record_number,
+                     patient_name=pat.first_name)
+            return self.tg.send(chat_id, f"I found {pat.first_name}'s record. What's your name?")
 
-        if c.get("etapa") == "vincular_nome" and texto:
-            c.update(etapa="vincular_termo", nome=texto[:80])
-            return self.tg.enviar(chat_id, termo(c["paciente_nome"]), [[("Aceito", "termo:sim"), ("Não aceito", "termo:nao")]])
+        if c.get("stage") == "link_name" and text:
+            c.update(stage="link_terms", name=text[:80])
+            return self.tg.send(chat_id, terms(c["patient_name"]), [[("I agree", "terms:yes"), ("I don't agree", "terms:no")]])
 
-        v = self.vinculo(chat_id)
-        if not v or v.get("etapa", "").startswith("vincular"):
-            return self.tg.enviar(chat_id, "Para começar, envie /vincular e o código que a equipe passou.")
+        v = self.link(chat_id)
+        if not v or v.get("stage", "").startswith("link"):
+            return self.tg.send(chat_id, "To start, send /link and the code the team gave you.")
 
-        if texto.startswith("/urgente"):
-            return self._mostrar_crise(chat_id, v)
-        if texto.startswith("/status"):
-            self.notif.compartilhar_status(v["prontuario"], [d for d in self.cuidadores(v["paciente_id"])
-                                                             if d["telegram_id"] == str(chat_id)], pedido_por=v["nome"])
+        if text.startswith("/urgent"):
+            return self._show_crisis_plan(chat_id, v)
+        if text.startswith("/status"):
+            self.notifier.share_status(v["record_number"], [d for d in self.caregivers(v["patient_id"])
+                                                            if d["telegram_id"] == str(chat_id)], asked_by=v["name"])
             return
-        if texto.startswith("/cancelar"):
-            had = v.pop("rascunho", None) or v.pop("pendente", None)
-            if v.get("etapa") == "complemento":
-                return self.tg.enviar(chat_id, "As mensagens já estão sendo juntadas ao pedido. "
-                                               "Se algo saiu errado, escreva aqui que a equipe verá.")
-            v["etapa"] = "livre"
-            return self.tg.enviar(chat_id, "Pedido descartado." if had else "Não há pedido em andamento.")
+        if text.startswith("/cancel"):
+            had = v.pop("draft", None) or v.pop("pending", None)
+            if v.get("stage") == "follow_up":
+                return self.tg.send(chat_id, "The messages are already being added to the request. "
+                                             "If something went wrong, write it here and the team will see it.")
+            v["stage"] = "idle"
+            return self.tg.send(chat_id, "Request discarded." if had else "There's no request in progress.")
 
-        anexo = _anexo(msg)
-        if not texto and not anexo:
+        att = _attachment(msg)
+        if not text and not att:
             return
-        etapa = v.get("etapa", "livre")
-        agora = time.time()
+        stage = v.get("stage", "idle")
+        now = time.time()
 
-        # Pedido ainda sendo montado: tudo entra no mesmo rascunho.
-        if etapa in ("aguardando_urgencia", "aguardando_ia", "aguardando_respostas"):
-            r = v["rascunho"]
-            _juntar(r, texto, anexo)
-            if etapa == "aguardando_respostas" and texto:
-                self.ev(v["prontuario"], "mensagem_familia", "familia", v["nome"], texto, r["sid"])
-            if etapa != "aguardando_urgencia":
-                r["ultimo"] = agora  # reinicia a janela de 60 s
+        # Request still being put together: everything goes into the same draft.
+        if stage in ("awaiting_urgency", "awaiting_ai", "awaiting_answers"):
+            d = v["draft"]
+            _add(d, text, att)
+            if stage == "awaiting_answers" and text:
+                self.ev(v["record_number"], "family_message", "family", v["name"], text, d["rid"])
+            if stage != "awaiting_urgency":
+                d["last"] = now  # restarts the 60 s window
             return
-        if etapa in ("escolhendo_assunto", "complemento"):
-            p = v["pendente"]
-            _juntar(p, texto, anexo)
-            if etapa == "complemento":
-                p["ultimo"] = agora
+        if stage in ("choosing_subject", "follow_up"):
+            p = v["pending"]
+            _add(p, text, att)
+            if stage == "follow_up":
+                p["last"] = now
             return
 
-        # Mensagem nova: se já existe pedido aberto para o paciente, a família diz se é o mesmo assunto.
-        lote = {"mensagens": [texto] if texto else [], "anexos": [anexo] if anexo else [], "ultimo": agora}
-        abertos = self.pf.cards_abertos(v["paciente_id"])
-        if not abertos:
-            return self._novo_rascunho(chat_id, v, lote)
-        abertos = abertos[:3]
-        sugestao = self.ia.sugerir_pedido(lote["mensagens"] or ["(foto ou documento sem texto)"], abertos)
-        if sugestao and sugestao != "novo":
-            abertos.sort(key=lambda a: a["id"] != sugestao)
-        v["pendente"] = lote
-        v["etapa"] = "escolhendo_assunto"
-        v["abertos"] = {a["id"]: a for a in abertos}
-        if sugestao == "novo":
-            intro = "Parece ser um assunto novo, mas confirme:"
-        elif sugestao:
-            a = abertos[0]
-            intro = f"Parece ser sobre o pedido #{a['sid']} ({a['assunto']}). Confirme:"
+        # New message: if the patient already has an open request, the family says if it's the same subject.
+        batch = {"messages": [text] if text else [], "attachments": [att] if att else [], "last": now}
+        open_reqs = self.pf.open_cards(v["patient_id"])
+        if not open_reqs:
+            return self._new_draft(chat_id, v, batch)
+        open_reqs = open_reqs[:3]
+        suggestion = self.ai.suggest_request(batch["messages"] or ["(photo or document with no text)"], open_reqs)
+        if suggestion and suggestion != "new":
+            open_reqs.sort(key=lambda a: a["id"] != suggestion)
+        v["pending"] = batch
+        v["stage"] = "choosing_subject"
+        v["open"] = {a["id"]: a for a in open_reqs}
+        if suggestion == "new":
+            intro = "This looks like a new subject, but please confirm:"
+        elif suggestion:
+            a = open_reqs[0]
+            intro = f"This looks like it's about request #{a['rid']} ({a['subject']}). Please confirm:"
         else:
-            intro = "Isso é sobre um pedido que já está aberto?"
-        botoes = [[(f"#{a['sid']} · {a['assunto']}"[:60], f"mesmo:{a['id']}")] for a in abertos]
-        botoes.append([("É um assunto novo", "novo")])
-        self.tg.enviar(chat_id, intro, botoes)
+            intro = "Is this about a request that's already open?"
+        buttons = [[(f"#{a['rid']} · {a['subject']}"[:60], f"same:{a['id']}")] for a in open_reqs]
+        buttons.append([("It's a new subject", "new")])
+        self.tg.send(chat_id, intro, buttons)
 
-    def _novo_rascunho(self, chat_id, v: dict, lote: dict) -> None:
+    def _new_draft(self, chat_id, v: dict, batch: dict) -> None:
         self.st["seq"] += 1
-        v["rascunho"] = {"sid": f"S-{self.st['seq']:04d}", "mensagens": lote["mensagens"],
-                         "anexos": lote["anexos"], "aberto_em": agora_utc().isoformat(), "ultimo": lote["ultimo"]}
-        v["etapa"] = "aguardando_urgencia"
-        self.tg.enviar(chat_id, "Recebido. Qual a urgência?", BOTOES_URG)
+        v["draft"] = {"rid": f"R-{self.st['seq']:04d}", "messages": batch["messages"],
+                      "attachments": batch["attachments"], "opened_at": now_utc().isoformat(), "last": batch["last"]}
+        v["stage"] = "awaiting_urgency"
+        self.tg.send(chat_id, "Got it. How urgent is it?", URG_BUTTONS)
 
-    def _botao(self, cb: dict) -> None:
+    def _button(self, cb: dict) -> None:
         chat_id = cb["message"]["chat"]["id"]
-        self.tg.responder_botao(cb["id"])
-        self.tg.remover_botoes(chat_id, cb["message"]["message_id"])
-        dado = cb.get("data", "")
+        self.tg.answer_button(cb["id"])
+        self.tg.remove_buttons(chat_id, cb["message"]["message_id"])
+        data = cb.get("data", "")
         c = self.chat(chat_id)
 
-        if dado.startswith("termo:") and c.get("etapa") == "vincular_termo":
-            if dado == "termo:nao":
+        if data.startswith("terms:") and c.get("stage") == "link_terms":
+            if data == "terms:no":
                 c.clear()
-                c["etapa"] = "inicio"
-                return self.tg.enviar(chat_id, "Tudo bem. Se mudar de ideia, envie /vincular e o código de novo.")
-            pac = self.pf.paciente(c["paciente_id"])
-            cuid = self.pf.vincular_cuidador(pac, c["nome"], str(chat_id))
-            c.update(etapa="livre", cuidador_id=cuid.record_id)
-            self.ev(pac.prontuario, "cuidador_vinculado", "familia", cuid.nome, cuidador=cuid.nome)
-            return self.tg.enviar(chat_id, f"Pronto, {cuid.nome.split()[0]}! Você está vinculado(a) ao cuidado de "
-                                           f"{pac.primeiro_nome}.\n\n{AJUDA}")
+                c["stage"] = "start"
+                return self.tg.send(chat_id, "That's fine. If you change your mind, send /link and the code again.")
+            pat = self.pf.patient(c["patient_id"])
+            cg = self.pf.link_caregiver(pat, c["name"], str(chat_id))
+            c.update(stage="idle", caregiver_id=cg.record_id)
+            self.ev(pat.record_number, "caregiver_linked", "family", cg.name, caregiver=cg.name)
+            return self.tg.send(chat_id, f"All set, {cg.name.split()[0]}! You're now linked to "
+                                         f"{pat.first_name}'s care.\n\n{HELP}")
 
-        v = self.vinculo(chat_id)
-        if v and v.get("etapa") == "escolhendo_assunto" and (dado == "novo" or dado.startswith("mesmo:")):
-            lote = v.pop("pendente")
-            abertos = v.pop("abertos", {})
-            if dado == "novo" or dado.split(":", 1)[1] not in abertos:
-                return self._novo_rascunho(chat_id, v, lote)
-            alvo = abertos[dado.split(":", 1)[1]]
-            lote["ultimo"] = time.time()
-            v.update(etapa="complemento", pendente=lote, alvo=alvo)
-            return self.tg.enviar(chat_id, f"Certo, vou juntar ao pedido #{alvo['sid']}. Se quiser, mande mais "
-                                           f"detalhes agora. Em 1 minuto envio tudo para a equipe.")
+        v = self.link(chat_id)
+        if v and v.get("stage") == "choosing_subject" and (data == "new" or data.startswith("same:")):
+            batch = v.pop("pending")
+            open_reqs = v.pop("open", {})
+            if data == "new" or data.split(":", 1)[1] not in open_reqs:
+                return self._new_draft(chat_id, v, batch)
+            target = open_reqs[data.split(":", 1)[1]]
+            batch["last"] = time.time()
+            v.update(stage="follow_up", pending=batch, target=target)
+            return self.tg.send(chat_id, f"OK, I'll add it to request #{target['rid']}. Send more details now "
+                                         f"if you like. In 1 minute I'll pass everything to the team.")
 
-        if not (dado.startswith("urg:") and v and v.get("etapa") == "aguardando_urgencia"):
+        if not (data.startswith("urg:") and v and v.get("stage") == "awaiting_urgency"):
             return
-        k = dado.split(":")[1]
-        r = v["rascunho"]
-        r["urgencia"] = k
-        pront, sid = v["prontuario"], r["sid"]
-        self.ev(pront, "solicitacao_aberta", "familia", v["nome"], " / ".join(r["mensagens"]), sid, origem="familia")
-        self.ev(pront, "urgencia_informada", "familia", v["nome"], "", sid, urgencia=URG[k][1])
-        for a in r["anexos"]:
-            self.ev(pront, "anexo_recebido", "familia", v["nome"], "", sid, arquivo=a["nome"])
-        self.tg.enviar(chat_id, f"Urgência: {URG[k][0]}")
+        k = data.split(":")[1]
+        d = v["draft"]
+        d["urgency"] = k
+        rec, rid = v["record_number"], d["rid"]
+        self.ev(rec, "request_opened", "family", v["name"], " / ".join(d["messages"]), rid, source="family")
+        self.ev(rec, "urgency_reported", "family", v["name"], "", rid, urgency=URG[k][1])
+        for a in d["attachments"]:
+            self.ev(rec, "attachment_received", "family", v["name"], "", rid, file=a["name"])
+        self.tg.send(chat_id, f"Urgency: {URG[k][0]}")
 
         if k == "r":
-            self._mostrar_crise(chat_id, v)
-            self.ev(pront, "alerta_urgente", "sistema", BOT, "Orientação de intercorrências exibida; card com etiqueta 🔴.", sid)
-            return self._finalizar(chat_id, v, segunda=True)
+            self._show_crisis_plan(chat_id, v)
+            self.ev(rec, "urgent_alert", "system", BOT, "Crisis plan shown; card labeled 🔴.", rid)
+            return self._finish(chat_id, v, second=True)
 
-        # 🟡/🟢: espera a família parar de escrever (60 s) antes de a IA organizar.
-        v["etapa"] = "aguardando_ia"
-        r["ultimo"] = max(r.get("ultimo") or 0, time.time() - 50)  # dá ao menos ~10 s para completar
-        self.tg.enviar(chat_id, "Se quiser acrescentar algo, pode mandar agora. Em instantes organizo o pedido.")
+        # 🟡/🟢: wait until the family stops writing (60 s) before the AI organizes it.
+        v["stage"] = "awaiting_ai"
+        d["last"] = max(d.get("last") or 0, time.time() - 50)  # gives at least ~10 s to add more
+        self.tg.send(chat_id, "If you want to add anything, send it now. I'll organize the request in a moment.")
 
-    # ------------------------------------------------------------ janela de 60 s
+    # ------------------------------------------------------------ 60 s window
 
-    def processar_vencidos(self, agora: float | None = None) -> None:
-        """Age nos chats em que a família parou de escrever há JANELA segundos."""
-        agora = agora or time.time()
+    def process_due(self, now: float | None = None) -> None:
+        """Acts on chats where the family stopped writing WINDOW seconds ago."""
+        now = now or time.time()
         for chat_id, v in list(self.st["chats"].items()):
-            etapa = v.get("etapa")
-            obj = v.get("pendente") if etapa == "complemento" else v.get("rascunho")
-            if etapa not in ("aguardando_ia", "aguardando_respostas", "complemento") or not obj:
+            stage = v.get("stage")
+            obj = v.get("pending") if stage == "follow_up" else v.get("draft")
+            if stage not in ("awaiting_ai", "awaiting_answers", "follow_up") or not obj:
                 continue
-            if agora - (obj.get("ultimo") or agora) < JANELA:
+            if now - (obj.get("last") or now) < WINDOW:
                 continue
             try:
-                if etapa == "aguardando_ia":
-                    self._organizar(chat_id, v)
-                elif etapa == "aguardando_respostas":
-                    self._finalizar(chat_id, v, segunda=True)
+                if stage == "awaiting_ai":
+                    self._organize(chat_id, v)
+                elif stage == "awaiting_answers":
+                    self._finish(chat_id, v, second=True)
                 else:
-                    self._complementar(chat_id, v)
+                    self._follow_up(chat_id, v)
             except Exception:
-                log.exception("erro processando chat %s (%s)", chat_id, etapa)
-                obj["ultimo"] = agora  # tenta de novo na próxima janela
-            self.salvar()
+                log.exception("error processing chat %s (%s)", chat_id, stage)
+                obj["last"] = now  # try again in the next window
+            self.save()
 
-    def _organizar(self, chat_id, v: dict) -> None:
-        r = v["rascunho"]
-        k, sid, pront = r["urgencia"], r["sid"], v["prontuario"]
-        pac = self.pf.paciente(v["paciente_id"])
-        tri = self.ia.organizar(r["mensagens"] or ["(apenas anexos)"], pac.contexto(), URG[k][0], len(r["anexos"]))
-        if not tri.perguntas:
-            return self._finalizar(chat_id, v, segunda=False, tri=tri)
-        v["etapa"] = "aguardando_respostas"
-        # sem resposta, o pedido segue sozinho depois de ESPERA_RESPOSTAS
-        r["ultimo"] = time.time() + ESPERA_RESPOSTAS - JANELA
-        self.ev(pront, "pergunta_ia", "ia", "Claude", " ".join(tri.perguntas), sid)
-        self.tg.enviar(chat_id, "Para a equipe entender melhor:\n" + "\n".join(f"• {p}" for p in tri.perguntas)
-                       + f"\n\nSe não puder responder agora, tudo bem: em {ESPERA_RESPOSTAS // 60} minutos "
-                         f"envio o pedido assim mesmo.")
+    def _organize(self, chat_id, v: dict) -> None:
+        d = v["draft"]
+        k, rid, rec = d["urgency"], d["rid"], v["record_number"]
+        pat = self.pf.patient(v["patient_id"])
+        tri = self.ai.organize(d["messages"] or ["(attachments only)"], pat.context(), URG[k][0], len(d["attachments"]))
+        if not tri.questions:
+            return self._finish(chat_id, v, second=False, tri=tri)
+        v["stage"] = "awaiting_answers"
+        # with no answer, the request goes on by itself after ANSWER_WAIT
+        d["last"] = time.time() + ANSWER_WAIT - WINDOW
+        self.ev(rec, "ai_question", "ai", "Claude", " ".join(tri.questions), rid)
+        self.tg.send(chat_id, "To help the team understand:\n" + "\n".join(f"• {q}" for q in tri.questions)
+                     + f"\n\nIf you can't answer now, that's fine: in {ANSWER_WAIT // 60} minutes "
+                       f"I'll send the request as it is.")
 
-    def _complementar(self, chat_id, v: dict) -> None:
-        """Junta as mensagens a um pedido já aberto: comentário no card, anexos e, se preciso, volta da fase."""
-        lote, alvo, pront = v["pendente"], v["alvo"], v["prontuario"]
-        sid = alvo["sid"]
-        if lote["mensagens"]:
-            self.pf.comentar(alvo["id"], f"Mensagem da família ({v['nome']}):\n" + "\n".join(lote["mensagens"]))
-            for m in lote["mensagens"]:
-                self.ev(pront, "mensagem_familia", "familia", v["nome"], m, sid)
-        novos = []
-        for a in lote["anexos"]:
+    def _follow_up(self, chat_id, v: dict) -> None:
+        """Adds the messages to an open request: comment on the card, attachments and, if needed, a phase move."""
+        batch, target, rec = v["pending"], v["target"], v["record_number"]
+        rid = target["rid"]
+        if batch["messages"]:
+            self.pf.comment(target["id"], f"Message from the family ({v['name']}):\n" + "\n".join(batch["messages"]))
+            for m in batch["messages"]:
+                self.ev(rec, "family_message", "family", v["name"], m, rid)
+        new = []
+        for a in batch["attachments"]:
             try:
-                dados, _ = self.tg.baixar(a["file_id"])
-                novos.append(self.pf.enviar_anexo(a["nome"], dados, a["tipo"]))
-                self.ev(pront, "anexo_recebido", "familia", v["nome"], "", sid, arquivo=a["nome"])
+                data, _ = self.tg.download(a["file_id"])
+                new.append(self.pf.upload_attachment(a["name"], data, a["type"]))
+                self.ev(rec, "attachment_received", "family", v["name"], "", rid, file=a["name"])
             except Exception as e:
-                log.warning("anexo %s não enviado: %s", a["nome"], e)
-        if novos:
-            self.pf.atualizar_campo(alvo["id"], "Anexos", alvo.get("anexos", []) + novos)
-        if alvo["fase"] in VOLTAM_PARA_EQUIPE:
-            self.pf.mover_card(alvo["id"], "Aguardando equipe")
-            self.ev(pront, "fase_alterada", "sistema", BOT, "Família complementou o pedido.", sid,
-                    de=alvo["fase"], para="Aguardando equipe", card_id=alvo["id"])
-        for chave in ("pendente", "alvo"):
-            v.pop(chave, None)
-        v["etapa"] = "livre"
-        self.tg.enviar(chat_id, f"Pronto. Juntei ao pedido #{sid} e avisei a equipe.")
-        outros = [d for d in self.cuidadores(v["paciente_id"]) if d["telegram_id"] and d["telegram_id"] != str(chat_id)]
-        if outros:
-            self.notif._enviar_a_todos(pront, outros, f"{v['nome']} acrescentou informações ao pedido #{sid}.",
-                                       sid, "aviso_complemento")
+                log.warning("attachment %s not sent: %s", a["name"], e)
+        if new:
+            self.pf.update_field(target["id"], "Attachments", target.get("attachments", []) + new)
+        if target["phase"] in BACK_TO_TEAM:
+            self.pf.move_card(target["id"], "Waiting for team")
+            self.ev(rec, "phase_changed", "system", BOT, "The family added to the request.", rid,
+                    **{"from": target["phase"], "to": "Waiting for team", "card_id": target["id"]})
+        for key in ("pending", "target"):
+            v.pop(key, None)
+        v["stage"] = "idle"
+        self.tg.send(chat_id, f"Done. I added it to request #{rid} and let the team know.")
+        others = [d for d in self.caregivers(v["patient_id"]) if d["telegram_id"] and d["telegram_id"] != str(chat_id)]
+        if others:
+            self.notifier._send_to_all(rec, others, f"{v['name']} added information to request #{rid}.",
+                                       rid, "follow_up_notice")
 
-    # ------------------------------------------------------------ ações
+    # ------------------------------------------------------------ actions
 
-    def _mostrar_crise(self, chat_id, v: dict) -> None:
-        pac = self.pf.paciente(v["paciente_id"])
-        orient = pac.orientacao_intercorrencias or ("Em caso de emergência, ligue 192 (SAMU). "
-                                                   "Depois avise a equipe por aqui.")
-        self.tg.enviar(chat_id, f"Orientação da equipe para {pac.primeiro_nome}:\n\n{orient}")
+    def _show_crisis_plan(self, chat_id, v: dict) -> None:
+        pat = self.pf.patient(v["patient_id"])
+        plan = pat.crisis_plan or "In an emergency, call your local emergency number. Then let the team know here."
+        self.tg.send(chat_id, f"The team's plan for {pat.first_name}:\n\n{plan}")
 
-    def _finalizar(self, chat_id, v: dict, segunda: bool, tri=None) -> None:
-        r = v["rascunho"]
-        k, sid, pront = r["urgencia"], r["sid"], v["prontuario"]
-        pac = self.pf.paciente(v["paciente_id"])
+    def _finish(self, chat_id, v: dict, second: bool, tri=None) -> None:
+        d = v["draft"]
+        k, rid, rec = d["urgency"], d["rid"], v["record_number"]
+        pat = self.pf.patient(v["patient_id"])
         if tri is None:
-            tri = self.ia.organizar(r["mensagens"] or ["(apenas anexos)"], pac.contexto(), URG[k][0],
-                                    len(r["anexos"]), ja_perguntou=True)
+            tri = self.ai.organize(d["messages"] or ["(attachments only)"], pat.context(), URG[k][0],
+                                   len(d["attachments"]), already_asked=True)
         if tri.ok:
-            self.ev(pront, "resumo_ia", "ia", "Claude", tri.resumo, sid, assunto=tri.assunto)
-            self.ev(pront, "responsavel_sugerido", "ia", "Claude", "", sid, responsavel=tri.responsavel_sugerido)
+            self.ev(rec, "ai_summary", "ai", "Claude", tri.summary, rid, subject=tri.subject)
+            self.ev(rec, "owner_suggested", "ai", "Claude", "", rid, owner=tri.suggested_owner)
 
-        caminhos = []
-        for a in r["anexos"]:
+        paths = []
+        for a in d["attachments"]:
             try:
-                dados, cam = self.tg.baixar(a["file_id"])
-                caminhos.append(self.pf.enviar_anexo(a["nome"], dados, a["tipo"]))
-            except Exception as e:  # o pedido segue mesmo sem o anexo
-                log.warning("anexo %s não enviado: %s", a["nome"], e)
-                r["mensagens"].append(f"(anexo {a['nome']} não pôde ser enviado ao Pipefy)")
+                data, _ = self.tg.download(a["file_id"])
+                paths.append(self.pf.upload_attachment(a["name"], data, a["type"]))
+            except Exception as e:  # the request goes on even without the attachment
+                log.warning("attachment %s not sent: %s", a["name"], e)
+                d["messages"].append(f"(attachment {a['name']} could not be sent to Pipefy)")
 
-        resumo = tri.resumo + (f"\n\n⚠️ Atenção para a equipe: {tri.atencao_equipe}" if tri.atencao_equipe else "")
+        summary = tri.summary + (f"\n\n⚠️ For the team's attention: {tri.team_attention}" if tri.team_attention else "")
         if not tri.ok:
-            resumo += f"\n\n(IA indisponível: {tri.erro})"
-        valores = {
-            "Código da solicitação": f"{sid} · {tri.assunto}",  # o Pipefy usa este campo como título do card
-            "Paciente": [v["paciente_id"]],
-            "Cuidador solicitante": [v["cuidador_id"]] if v.get("cuidador_id") else None,
-            "Origem": "Família",
-            "Tipo sugerido": tri.tipo,
-            "Mensagem original": "\n".join(f"{v['nome']}: {m}" for m in r["mensagens"]),
-            "Resumo da IA": resumo,
-            "Contexto da ficha": pac.contexto(),
-            "Anexos": caminhos or None,
-            "Urgência informada pela família": URG[k][0],
-            "Responsável sugerido (IA)": tri.responsavel_sugerido,
+            summary += f"\n\n(AI unavailable: {tri.error})"
+        values = {
+            "Request code": f"{rid} · {tri.subject}",  # Pipefy uses this field as the card title
+            "Patient": [v["patient_id"]],
+            "Requesting caregiver": [v["caregiver_id"]] if v.get("caregiver_id") else None,
+            "Source": "Family",
+            "Suggested type": tri.type,
+            "Original message": "\n".join(f"{v['name']}: {m}" for m in d["messages"]),
+            "AI summary": summary,
+            "Chart context": pat.context(),
+            "Attachments": paths or None,
+            "Urgency set by family": URG[k][0],
+            "Suggested owner (AI)": tri.suggested_owner,
         }
-        card_id = self.pf.criar_card(f"#{sid} · {tri.assunto}", valores, [ETIQUETA[k]])
-        self.pf.mover_card(card_id, "Aguardando equipe")
-        self.ev(pront, "fase_alterada", "sistema", BOT, "", sid, de="Nova solicitação", para="Aguardando equipe",
-                card_id=card_id)
-        self.st.setdefault("cards", {})[card_id] = {"sid": sid, "paciente_id": v["paciente_id"], "prontuario": pront}
+        card_id = self.pf.create_card(f"#{rid} · {tri.subject}", values, [LABEL[k]])
+        self.pf.move_card(card_id, "Waiting for team")
+        self.ev(rec, "phase_changed", "system", BOT, "", rid,
+                **{"from": "New request", "to": "Waiting for team", "card_id": card_id})
+        self.st.setdefault("cards", {})[card_id] = {"rid": rid, "patient_id": v["patient_id"], "record_number": rec}
 
-        v.pop("rascunho", None)
-        v["etapa"] = "livre"
-        self.tg.enviar(chat_id, f"Pronto. O pedido #{sid} foi enviado à equipe. "
-                                f"A resposta chega aqui para todos os cuidadores.")
-        outros = [d for d in self.cuidadores(v["paciente_id"]) if d["telegram_id"] and d["telegram_id"] != str(chat_id)]
-        if outros:
-            self.notif._enviar_a_todos(pront, outros, f"{v['nome']} abriu o pedido #{sid}: {tri.assunto} ({URG[k][0]}).",
-                                       sid, "aviso_novo_pedido")
+        v.pop("draft", None)
+        v["stage"] = "idle"
+        self.tg.send(chat_id, f"Done. Request #{rid} was sent to the team. "
+                              f"The answer will arrive here for every caregiver.")
+        others = [x for x in self.caregivers(v["patient_id"]) if x["telegram_id"] and x["telegram_id"] != str(chat_id)]
+        if others:
+            self.notifier._send_to_all(rec, others, f"{v['name']} opened request #{rid}: {tri.subject} ({URG[k][0]}).",
+                                       rid, "new_request_notice")
 
-    # ------------------------------------------------------------ respostas da equipe
+    # ------------------------------------------------------------ team answers
 
-    def entregar_respostas(self) -> int:
-        enviados = 0
-        for fase, campo, prefixo in (("Respondido", "Resposta para a família", "resposta"),
-                                     ("Aguardando família", "Pedido da equipe à família", "pedido")):
-            for card in self.pf.cards_na_fase(fase):
-                texto = (card["campos"].get(campo) or "").strip()
-                if not texto:
+    def deliver_answers(self) -> int:
+        sent = 0
+        for phase, field, kind in (("Answered", "Answer to family", "answer"),
+                                   ("Waiting for family", "Team request to family", "request")):
+            for card in self.pf.cards_in_phase(phase):
+                text = (card["fields"].get(field) or "").strip()
+                if not text:
                     continue
-                chave = f"{card['id']}:{fase}:{hashlib.sha1(texto.encode()).hexdigest()[:12]}"
-                if chave in self.st["entregues"]:
+                key = f"{card['id']}:{phase}:{hashlib.sha1(text.encode()).hexdigest()[:12]}"
+                if key in self.st["delivered"]:
                     continue
-                pacs = card["campos"].get("Paciente") or []
-                pac_id = str((pacs if isinstance(pacs, list) else [pacs])[0]) if pacs else None
-                if not pac_id:
+                pats = card["fields"].get("Patient") or []
+                pat_id = str((pats if isinstance(pats, list) else [pats])[0]) if pats else None
+                if not pat_id:
                     continue
-                pac = self.pf.paciente(pac_id)
-                sid = (card["campos"].get("Código da solicitação") or card["id"]).split(" · ")[0]
-                quem = card["campos"].get("Responsável definido") or "equipe"
-                cuid = self.cuidadores(pac_id)
-                tipo_ev = "resposta_equipe" if prefixo == "resposta" else "solicitacao_equipe"
-                self.ev(pac.prontuario, tipo_ev, "equipe", f"Equipe ({quem})", texto, sid)
-                if prefixo == "resposta":
-                    self.notif.entregar_resposta(pac.prontuario, cuid, sid, texto, quem)
+                pat = self.pf.patient(pat_id)
+                rid = (card["fields"].get("Request code") or card["id"]).split(" · ")[0]
+                who = card["fields"].get("Assigned owner") or "team"
+                cgs = self.caregivers(pat_id)
+                ev_type = "team_answer" if kind == "answer" else "team_request"
+                self.ev(pat.record_number, ev_type, "team", f"Team ({who})", text, rid)
+                if kind == "answer":
+                    self.notifier.deliver_answer(pat.record_number, cgs, rid, text, who)
                     try:
-                        self.pf.atualizar_campo(card["id"], "Entregue aos cuidadores em",
-                                                datetime.now(timezone.utc).isoformat())
+                        self.pf.update_field(card["id"], "Delivered to caregivers at",
+                                             datetime.now(timezone.utc).isoformat())
                     except Exception as e:
-                        log.warning("não marquei a entrega no card %s: %s", card["id"], e)
+                        log.warning("could not mark delivery on card %s: %s", card["id"], e)
                 else:
-                    self.notif._enviar_a_todos(pac.prontuario, cuid,
-                                               f"A equipe pede, sobre o pedido #{sid}:\n\n{texto}\n\nResponda aqui mesmo.",
-                                               sid, "pedido_equipe")
-                self.st["entregues"].append(chave)
-                enviados += 1
-        if enviados:
-            self.salvar()
-        return enviados
+                    self.notifier._send_to_all(pat.record_number, cgs,
+                                               f"The team asks, about request #{rid}:\n\n{text}\n\nJust reply here.",
+                                               rid, "team_request")
+                self.st["delivered"].append(key)
+                sent += 1
+        if sent:
+            self.save()
+        return sent
 
-    # ------------------------------------------------------------ laço
+    # ------------------------------------------------------------ loop
 
-    def rodar(self) -> None:
+    def run(self) -> None:
         me = self.tg.me()
-        log.info("Bot @%s no ar. Ctrl+C para parar.", me["username"])
-        ultimo = 0.0
+        log.info("Bot @%s is running. Ctrl+C to stop.", me["username"])
+        last = 0.0
         while True:
             try:
-                for upd in self.tg.atualizacoes(self.st["offset"], espera=5):
+                for upd in self.tg.updates(self.st["offset"], wait=5):
                     self.st["offset"] = upd["update_id"] + 1
                     try:
-                        self.tratar(upd)
+                        self.handle(upd)
                     except Exception:
-                        log.exception("erro tratando atualização %s", upd.get("update_id"))
-                        _avisar_erro(self.tg, upd)
-                    self.salvar()
-                self.processar_vencidos()
-                if time.time() - ultimo > 30:
-                    ultimo = time.time()
+                        log.exception("error handling update %s", upd.get("update_id"))
+                        _report_error(self.tg, upd)
+                    self.save()
+                self.process_due()
+                if time.time() - last > 30:
+                    last = time.time()
                     try:
-                        n = self.entregar_respostas()
+                        n = self.deliver_answers()
                         if n:
-                            log.info("%s mensagem(ns) da equipe entregue(s)", n)
+                            log.info("%s team message(s) delivered", n)
                     except Exception:
-                        log.exception("erro ao entregar respostas")
+                        log.exception("error delivering answers")
             except KeyboardInterrupt:
                 raise
             except Exception:
-                log.exception("erro no laço; tentando de novo em 5 s")
+                log.exception("error in the loop; retrying in 5 s")
                 time.sleep(5)
 
 
-class _CanalTg:
+class _TgChannel:
     def __init__(self, tg: Telegram):
         self.tg = tg
 
-    def enviar(self, destino: str, texto: str) -> None:
-        self.tg.enviar(destino, texto)
+    def send(self, to: str, text: str) -> None:
+        self.tg.send(to, text)
 
 
-def _juntar(alvo: dict, texto: str, anexo: dict | None) -> None:
-    if texto:
-        alvo["mensagens"].append(texto)
-    if anexo:
-        alvo["anexos"].append(anexo)
+def _add(target: dict, text: str, att: dict | None) -> None:
+    if text:
+        target["messages"].append(text)
+    if att:
+        target["attachments"].append(att)
 
 
-def _anexo(msg: dict) -> dict | None:
+def _attachment(msg: dict) -> dict | None:
     if msg.get("photo"):
-        foto = msg["photo"][-1]
-        return {"file_id": foto["file_id"], "nome": f"foto-{msg['message_id']}.jpg", "tipo": "image/jpeg"}
+        photo = msg["photo"][-1]
+        return {"file_id": photo["file_id"], "name": f"photo-{msg['message_id']}.jpg", "type": "image/jpeg"}
     doc = msg.get("document")
     if doc:
-        nome = doc.get("file_name") or f"arquivo-{msg['message_id']}"
-        return {"file_id": doc["file_id"], "nome": nome,
-                "tipo": doc.get("mime_type") or mimetypes.guess_type(nome)[0] or "application/octet-stream"}
+        name = doc.get("file_name") or f"file-{msg['message_id']}"
+        return {"file_id": doc["file_id"], "name": name,
+                "type": doc.get("mime_type") or mimetypes.guess_type(name)[0] or "application/octet-stream"}
     return None
 
 
-def _avisar_erro(tg: Telegram, upd: dict) -> None:
+def _report_error(tg: Telegram, upd: dict) -> None:
     chat = (upd.get("message") or upd.get("callback_query", {}).get("message") or {}).get("chat", {}).get("id")
     if chat:
         try:
-            tg.enviar(chat, "Tive um problema para processar isso. Tente de novo em instantes. "
-                            "Se for urgente, use /urgente para ver a orientação da equipe.")
+            tg.send(chat, "I had a problem processing that. Please try again in a moment. "
+                          "If it's urgent, use /urgent to see the team's plan.")
         except Exception:
             pass
 
@@ -505,12 +505,12 @@ def _avisar_erro(tg: Telegram, upd: dict) -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    bot = Bot(Telegram(), Pipefy(), Triador(), RegistroEventos(RAIZ / "data" / "eventos.db"))
+    bot = Bot(Telegram(), Pipefy(), Triager(), EventLog(ROOT / "data" / "events.db"))
     try:
-        bot.rodar()
+        bot.run()
     except KeyboardInterrupt:
-        bot.salvar()
-        log.info("Bot parado.")
+        bot.save()
+        log.info("Bot stopped.")
 
 
 if __name__ == "__main__":

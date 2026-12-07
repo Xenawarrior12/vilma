@@ -56,7 +56,7 @@ Palliative care treats the **patient and family as the unit of care**, so caregi
 | **3. Team request** | Team asks something on the card ("send a photo of the catheter"); bot relays it and AI converses only until that request is fulfilled. |
 | **4. Calls** | Team picks a slot (free/busy from the team's Google Calendar) and schedules a call. The event gets a Google Meet link; caregivers with e-mail get the invite and reminders, everyone gets the notice on Telegram. Reschedules and cancellations notify everyone. The event carries no diagnosis and no full name. |
 | **5. Status sharing** | Team (or a caregiver) asks for a status update; the bot sends all caregivers a plain-language list of open requests and scheduled calls. |
-| **6. Shift report (audit)** | Any clinician generates a report for a patient and period: care plan and crisis plan, patient summary, what needs attention now (overdue, unreviewed urgency, scheduled calls, exams to check), period overview and a full timeline with date and time. Events are append-only and hash-chained; the report states whether the trail is intact. [Example](exemplos/relatorio-plantao.md). |
+| **6. Shift report (audit)** | Any clinician generates a report for a patient and period: care plan and crisis plan, patient summary, what needs attention now (overdue, unreviewed urgency, scheduled calls, exams to check), period overview and a full timeline with date and time. Events are append-only and hash-chained; the report states whether the trail is intact. [Example](examples/shift-report.md). |
 | **7. Death and bereavement** | When the patient's status changes to deceased, the AI stops, the bot sends one message written by the team with condolences and bereavement support, and links are closed after a period the team defines. |
 
 ### Out of scope (and why)
@@ -77,9 +77,9 @@ Palliative care treats the **patient and family as the unit of care**, so caregi
         │                               │
         ▼                               ▼
    Claude API                     Pipefy (GraphQL API) = clinical CRM
-   - neutral summary              - Pipe "Central de Cuidado" (requests)
-   - clarifying questions         - Database "Pacientes" (referral form)
-   - suggested owner              - Database "Cuidadores" (links)
+   - neutral summary              - Pipe "Care Hub"          (requests)
+   - clarifying questions         - Database "Patients"   (referral form)
+   - suggested owner              - Database "Caregivers" (links)
    - possible exam gaps           - Native automations: SLA, 🔴 e-mail
                                   - Dashboard
         │
@@ -87,9 +87,9 @@ Palliative care treats the **patient and family as the unit of care**, so caregi
         └── Audit log (SQLite, append-only, hash-chained) → shift report (Markdown)
 ```
 
-Code: `vilma/eventos.py` (audit log), `vilma/relatorio.py` (shift report), `vilma/agenda_google.py` (calendar), `vilma/notificacoes.py` (delivery to caregivers), `vilma/pipefy_sync.py` (imports team actions from Pipefy).
+Code: `vilma/bot.py` (Telegram bot), `vilma/triage.py` (Claude calls), `vilma/pipefy.py` (Pipefy client), `vilma/events.py` (audit log), `vilma/report.py` (shift report), `vilma/google_calendar.py` (calendar), `vilma/notifications.py` (delivery to caregivers), `vilma/pipefy_sync.py` (imports team actions from Pipefy).
 
-Data model: [`pipefy-modelo.md`](pipefy-modelo.md).
+Data model: [`pipefy-model.md`](pipefy-model.md).
 
 **Key decisions**
 
@@ -141,7 +141,7 @@ Data model: [`pipefy-modelo.md`](pipefy-modelo.md).
 
 The prototype uses synthetic data only. Telegram, the local bot and Pipefy's free tier are **not** suitable for real health data. Production would require LGPD (and HIPAA/PIPEDA for other markets) compliance, a data processing agreement (BAA) with every vendor, compliant hosting, access control per clinical role, and the WhatsApp Business channel. Calls would move to a telehealth platform that meets the Brazilian telemedicine rules (CFM Res. 2.314/2022), and guidance given by chat would need to be recorded in the official medical record. The shift report does not replace the medical record.
 
-Review against palliative-care best practices: [`revisao-boas-praticas.md`](revisao-boas-praticas.md).
+Review against palliative-care best practices: [`best-practices-review.md`](best-practices-review.md).
 
 ## 10. Plan
 

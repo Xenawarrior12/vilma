@@ -1,4 +1,4 @@
-<img src="docs/marca/vilma-logo-horizontal.svg" alt="Vilma" height="56">
+<img src="docs/brand/vilma-logo-horizontal.svg" alt="Vilma" height="56">
 
 # Vilma
 
@@ -8,7 +8,7 @@ The family asks in Telegram, an AI organizes the request, the team decides and a
 Working prototype built as an AI product management case study. All patient and family data are fictional.
 
 - **Overview page:** [docs/index.html](docs/index.html) (served by GitHub Pages)
-- **Demo video (80 s):** [docs/exemplos/vilma-demo.mp4](docs/exemplos/vilma-demo.mp4) · interactive version: [docs/demo.html](docs/demo.html)
+- **Demo video (80 s):** [docs/examples/vilma-demo.mp4](docs/examples/vilma-demo.mp4) · interactive version: [docs/demo.html](docs/demo.html)
 - **PRD:** [docs/PRD.md](docs/PRD.md)
 
 ## Why
@@ -21,9 +21,9 @@ In home palliative care, questions come up every day: a new bruise, a dose, food
 flowchart LR
   F["Family<br/>Telegram"] -->|text, photos, urgency| B["Bot<br/>60 s grouping"]
   B -->|organize| AI["Claude<br/>questions · summary · owner"]
-  AI --> P["Pipefy card<br/>Aguardando equipe"]
+  AI --> P["Pipefy card<br/>Waiting for team"]
   P --> T["Team reviews<br/>and answers"]
-  T -->|Respondido| B
+  T -->|Answered| B
   B -->|same answer| ALL["All linked caregivers"]
   B -. "🔴 urgent now: crisis plan written by the team, no AI" .-> F
   B --> LOG[("Append-only,<br/>hash-chained log")]
@@ -45,7 +45,7 @@ Implementation notes:
 - `claude-opus-5-5` with **structured outputs** (JSON schema with enums for type and owner), so the bot never parses free text.
 - **Graceful degradation**: if the API fails, refuses or returns a bad format, the request still reaches the team with the original message and the reason noted on the card.
 - **Server-side refusal fallback** enabled.
-- The prompts live in [vilma/triagem.py](vilma/triagem.py).
+- The prompts live in [vilma/triage.py](vilma/triage.py).
 
 ## Product decisions
 
@@ -53,14 +53,14 @@ Implementation notes:
 - **The family sets urgency.** AI triage could miss an emergency; the team reviews every urgency.
 - **One conversation per family.** Answers go to every linked caregiver, so nobody retells the story.
 - **No duplicate requests.** Messages within 60 s become one request. A new message while a request is open asks "same subject or new?"; the AI only orders the options.
-- **Care plan first.** Goals of care, advance directives and the crisis plan come from the team ([best-practice review](docs/revisao-boas-praticas.md)).
+- **Care plan first.** Goals of care, advance directives and the crisis plan come from the team ([best-practice review](docs/best-practices-review.md)).
 - **Auditable by design.** Every interaction is an append-only, hash-chained event, and AI content is always flagged.
 
 ## Metrics management
 
-![Service dashboard: requests, time to first answer by urgency, resolution time, calls, volume per discipline, request types, hours of demand and AI quality](docs/exemplos/service-dashboard.png)
+![Service dashboard: requests, time to first answer by urgency, resolution time, calls, volume per discipline, request types, hours of demand and AI quality](docs/examples/service-dashboard.png)
 
-Every interaction is already an event in the audit log, and every request is a card in Pipefy, so the service can be managed by numbers instead of impressions. The dashboard above is a design with fictional data ([docs/dashboard.html](docs/dashboard.html); Portuguese version: [docs/painel.html](docs/painel.html)) showing what a palliative team lead would track:
+Every interaction is already an event in the audit log, and every request is a card in Pipefy, so the service can be managed by numbers instead of impressions. The dashboard above is a design with fictional data ([docs/dashboard.html](docs/dashboard.html)) showing what a palliative team lead would track:
 
 - **Demand:** requests per week, by urgency, by type, and by time of day (which shapes the on-call roster).
 - **Responsiveness:** time to first answer against the agreed deadline for each urgency, time to resolution, overdue and unreviewed requests.
@@ -73,12 +73,20 @@ Every interaction is already an event in the audit log, and every request is a c
 | Piece | What it does |
 |---|---|
 | [vilma/bot.py](vilma/bot.py) | Telegram bot (long polling): linking, urgency buttons, grouping, follow-ups, delivery |
-| [vilma/triagem.py](vilma/triagem.py) | Claude calls: organize a request, suggest the related open request |
+| [vilma/triage.py](vilma/triage.py) | Claude calls: organize a request, suggest the related open request |
 | [vilma/pipefy.py](vilma/pipefy.py) | Pipefy GraphQL client: patients, caregivers, cards, comments, attachments |
-| [vilma/eventos.py](vilma/eventos.py) | Audit log: SQLite, UPDATE/DELETE blocked by triggers, SHA-256 chain |
-| [vilma/relatorio.py](vilma/relatorio.py) | Shift report (I-PASS style): care plan, overdue and unreviewed requests, timeline |
-| [vilma/agenda_google.py](vilma/agenda_google.py) | Google Calendar: free slots, calls with Meet link, no clinical data in events |
-| [scripts/pipefy_setup.py](scripts/pipefy_setup.py) | Builds the whole Pipefy structure idempotently ([data model](docs/pipefy-modelo.md)) |
+| [vilma/events.py](vilma/events.py) | Audit log: SQLite, UPDATE/DELETE blocked by triggers, SHA-256 chain |
+| [vilma/report.py](vilma/report.py) | Shift report (I-PASS style): care plan, overdue and unreviewed requests, timeline |
+| [vilma/google_calendar.py](vilma/google_calendar.py) | Google Calendar: free slots, calls with Meet link, no clinical data in events |
+| [scripts/pipefy_setup.py](scripts/pipefy_setup.py) | Builds the whole Pipefy structure idempotently ([data model](docs/pipefy-model.md)) |
+
+## Try it
+
+| Option | What you see | What you need |
+|---|---|---|
+| **Interactive demo** | [docs/demo.html](https://xenawarrior12.github.io/vilma/demo.html): the family's chat and the team's Pipefy board side by side, scene by scene | A browser |
+| **Live walkthrough** | The real bot and the real Pipefy pipe, with fictional data, on a video call | [Open an issue](https://github.com/Xenawarrior12/vilma/issues/new?title=Demo%20request) to book one |
+| **Run your own copy** | Everything below, with your own Telegram bot, Pipefy organization and Claude API key | Written permission (see [License](#license)) |
 
 ## Run it
 
@@ -86,13 +94,13 @@ Every interaction is already an event in the audit log, and every request is a c
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env                       # Telegram, Anthropic and Pipefy tokens
 .venv/bin/python -m pytest -q              # 24 tests, no network
-.venv/bin/python scripts/pipefy_setup.py --criar     # pipe, phases, fields and tables
-.venv/bin/python scripts/pipefy_setup.py --semente   # a fictional patient and caregivers
-.venv/bin/python -m vilma.bot              # then send /vincular HX4K9P to your bot
-.venv/bin/python scripts/demo_plantao.py   # sample shift report
+.venv/bin/python scripts/pipefy_setup.py --create    # pipe, phases, fields and tables
+.venv/bin/python scripts/pipefy_setup.py --seed      # a fictional patient and caregivers
+.venv/bin/python -m vilma.bot              # then send /link HX4K9P to your bot
+.venv/bin/python scripts/demo_shift.py     # sample shift report
 ```
 
-Example output: [docs/exemplos/relatorio-plantao.md](docs/exemplos/relatorio-plantao.md).
+Example output: [docs/examples/shift-report.md](docs/examples/shift-report.md).
 
 ## Where it stands and what comes next
 
@@ -121,20 +129,16 @@ The next stage has two goals: **validate the product with the people who would u
 
 **Candidate AI work, gated by the pilot:** retrieval over the team's own protocols and FAQs (administrative answers for families with cited sources; reply drafts for the team to approve), and cost and latency tuning measured against the eval set.
 
-The code and product text are in Portuguese because the product is for Brazilian families and teams.
+## For palliative care teams
 
-## Para equipes de cuidados paliativos
+Are you a palliative care physician, do you lead a palliative team or coordinate home care? Vilma can be adapted to the way your team works:
 
-Você é médico paliativista, lidera uma equipe de cuidados paliativos ou coordena atendimento domiciliar? A Vilma pode ser adaptada ao jeito que a sua equipe trabalha:
+- **Your workflow:** phases, fields, deadlines per urgency and who answers each type of request are set up in Pipefy with your team, and adjusted as you go.
+- **Integration with what you already use:** email, WhatsApp, calendar, electronic health records and internal systems.
+- **Metrics dashboard** for whoever coordinates the service ([example](docs/examples/service-dashboard.png)).
+- **A dedicated interface**, once the workflow is validated.
 
-- **Processo sob medida:** as etapas, os campos, os prazos por urgência e quem responde cada tipo de pedido são configurados no Pipefy com a sua equipe, e ajustados durante o uso.
-- **Integração com o que vocês já usam:** e-mail, WhatsApp, agenda, prontuário eletrônico e sistemas internos.
-- **Painel de métricas** do atendimento para a coordenação ([exemplo](docs/exemplos/painel-metricas.png)).
-- **Interface própria**, quando o processo estiver validado.
-
-Customizações de processo e integrações com outros sistemas são possíveis. Para conversar sobre um piloto e receber um orçamento, entre em contato pelo [perfil no GitHub](https://github.com/Xenawarrior12) ou abra uma [issue neste repositório](https://github.com/Xenawarrior12/vilma/issues/new?title=Contato%20-%20piloto%20Vilma).
-
-*(For palliative care teams: the workflow, integrations and dashboard can be tailored to your team. Get in touch for a pilot and a quote.)*
+Custom workflows and integrations with other systems are possible. To talk about a pilot and get a quote, reach out through the [GitHub profile](https://github.com/Xenawarrior12) or [open an issue in this repository](https://github.com/Xenawarrior12/vilma/issues/new?title=Contact%20-%20Vilma%20pilot).
 
 ## License
 

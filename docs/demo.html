@@ -146,20 +146,20 @@ body{font:16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--ink)}
   <div class="cap"><span class="n" id="capn"></span><span class="t" id="capt"></span>
     <span class="brand"><svg viewBox="0 0 100 100" width="26" height="26" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#69306D"/><path d="M28.09 26H39.25L50.1 63.96L61.06 26H71.91L54.85 76H44.98Z" fill="#F2D7EE"/></svg>Vilma</span></div>
 
-  <div class="who" id="who">Caregiver's phone · Filha</div>
+  <div class="who" id="who">Caregiver's phone · Daughter</div>
   <div class="phone"><div class="scr">
     <div class="sb"><span>19:42</span><i></i></div>
     <div class="th"><span class="bk">‹</span><div><b>Vilma</b><small>bot</small></div><span class="av" style="width:34px;height:34px;background:none"><svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><rect width="100" height="100" rx="50" fill="#69306D"/><path d="M28.09 26H39.25L50.1 63.96L61.06 26H71.91L54.85 76H44.98Z" fill="#F2D7EE"/></svg></span></div>
     <div class="chat" id="chat"></div>
-    <div class="inp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5l-8.5 8.5a5 5 0 01-7-7L14 4.5a3.5 3.5 0 015 5L10.5 18a2 2 0 01-3-3L15 7.5"/></svg><div class="f" id="inp">Mensagem</div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+    <div class="inp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5l-8.5 8.5a5 5 0 01-7-7L14 4.5a3.5 3.5 0 015 5L10.5 18a2 2 0 01-3-3L15 7.5"/></svg><div class="f" id="inp">Message</div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
   </div></div>
 
   <div class="win">
-    <div class="bar"><i></i><i></i><i></i><div class="url">app.pipefy.com/pipes/307458337</div></div>
+    <div class="bar"><i></i><i></i><i></i><div class="url">app.pipefy.com/pipes</div></div>
     <div class="app">
       <div class="side"><span></span><span></span><span></span><span></span></div>
       <div class="main">
-        <div class="ph"><span class="pi"></span><b>Central de Cuidado</b><span class="sr">Buscar cards</span><span class="new">+ Criar novo card</span><span class="av">EC</span></div>
+        <div class="ph"><span class="pi"></span><b>Care Hub</b><span class="sr">Search cards</span><span class="new">+ Create new card</span><span class="av">EC</span></div>
         <div class="board" id="board"></div>
       </div>
       <div class="scrim" id="scrim"><div class="mod" id="mod"></div></div>
@@ -188,11 +188,11 @@ addEventListener('resize',scale);scale();
 let paused=false,token=0;
 const sleep=ms=>new Promise(r=>{let left=ms,last=performance.now();const t=now=>{if(!paused)left-=now-last;last=now;left<=0?r():requestAnimationFrame(t)};requestAnimationFrame(t)});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LB={y:['🟡 Hoje','var(--amb)'],r:['🔴 Urgente','var(--hot)'],g:['🟢 Pode esperar','var(--ok)']};
-const PHASES=['Aguardando equipe','Em atendimento','Aguardando família','Aguardando avaliação de exames','Ligação agendada','Respondido'];
+const LB={y:['🟡 Today','var(--amb)'],r:['🔴 Urgent','var(--hot)'],g:['🟢 Can wait','var(--ok)']};
+const PHASES=['Waiting for team','In progress','Waiting for family','Lab results under review','Call scheduled','Answered'];
 
 function cap(n,t){$('capn').textContent=n;$('capt').textContent=t}
-async function sub(t,label='English translation'){$('sub').innerHTML=`<small>${label}</small>${esc(t)}`;$('sub').classList.add('on')}
+async function sub(t,label='Note'){$('sub').innerHTML=`<small>${label}</small>${esc(t)}`;$('sub').classList.add('on')}
 function unsub(){$('sub').classList.remove('on')}
 function clock(t){document.querySelector('.sb span').textContent=t}
 function chat(){return $('chat')}
@@ -200,7 +200,7 @@ function trim(){const c=chat();while(c.scrollHeight>c.clientHeight+2&&c.children
 function bubble(dir,text,tm){const d=document.createElement('div');d.className='m '+dir;d.innerHTML=esc(text)+`<span class="tm">${tm}${dir==='out'?' ✓✓':''}</span>`;chat().append(d);trim();return d}
 function pill(t){const d=document.createElement('div');d.className='pill';d.textContent=t;chat().append(d);trim()}
 function kb(rows){const d=document.createElement('div');d.className='kb';d.innerHTML=rows.map(r=>`<div class="r">${r.map(b=>`<button>${esc(b)}</button>`).join('')}</div>`).join('');chat().append(d);trim();return d}
-async function typeIn(text){const f=$('inp');f.classList.add('typing');f.textContent='';for(const ch of text){f.textContent+=ch;await sleep(26)}await sleep(250);f.classList.remove('typing');f.textContent='Mensagem'}
+async function typeIn(text){const f=$('inp');f.classList.add('typing');f.textContent='';for(const ch of text){f.textContent+=ch;await sleep(26)}await sleep(250);f.classList.remove('typing');f.textContent='Message'}
 async function say(text,tm){await typeIn(text);bubble('out',text,tm);await sleep(500)}
 async function bot(text,tm,wait=900){await sleep(wait);return bubble('in',text,tm)}
 async function point(el,dx=0,dy=0){const r=el.getBoundingClientRect(),s=stage.getBoundingClientRect(),k=s.width/1280;const c=$('cursor');c.style.left=((r.left-s.left)/k+Math.min(r.width/k/2,60)+dx)+'px';c.style.top=((r.top-s.top)/k+r.height/k/2+dy)+'px';await sleep(820)}
@@ -218,117 +218,112 @@ function card(id,title,u,meta,phase,ago){const d=document.createElement('div');d
   col(phase).querySelector('h4').after(d);count();return d}
 function move(id,phase){const d=$('k'+id);col(phase).querySelector('h4').after(d);d.style.animation='none';d.offsetHeight;d.style.animation='';count()}
 function seed(){board();
-  card('S-0006','Dúvida sobre a troca do curativo','g',['Paciente: Helena Ficticia Souza'],'Em atendimento','há 3 h');
-  card('S-0007','Exames de controle','g',['Origem: Equipe'],'Aguardando avaliação de exames','há 9 h').querySelector('.lb').innerHTML+='<span class="chip" style="background:#a5668b">Exames</span>';
-  card('S-0005','Receita da morfina','g',['Paciente: Helena Ficticia Souza'],'Respondido','ontem');
+  card('R-0006','Question about the dressing change','g',['Patient: Helena Sample Souza'],'In progress','3 h ago');
+  card('R-0007','Follow-up lab tests','g',['Source: Team'],'Lab results under review','9 h ago').querySelector('.lb').innerHTML+='<span class="chip" style="background:#a5668b">Lab tests</span>';
+  card('R-0005','Morphine prescription','g',['Patient: Helena Sample Souza'],'Answered','yesterday');
 }
 
 /* card modal */
-const FORM=[['Código da solicitação','S-0008 · Vômitos após o jantar e recusa de líquidos',2],['Paciente','<span class="rec">Helena Ficticia Souza</span>',1],['Cuidador solicitante','<span class="rec">Filha (ficticia)</span>',1],['Origem','Família',1],['Tipo sugerido','Sintoma',1],
- ['Mensagem original','Filha: A mãe vomitou duas vezes depois do jantar\nFilha: e não quer beber água\nFilha: Dei a ondansetrona às 8h. Começou umas 19h e foram só essas duas vezes.',2],
- ['Resumo da IA','Família relata que a paciente vomitou duas vezes depois do jantar, a partir de cerca de 19h, e não quer beber água. Ondansetrona dada às 8h.',2],
- ['Contexto da ficha','Medicamentos: Morfina 10 mg 4/4h; Ondansetrona 8 mg 8/8h se náusea; Lactulose 15 ml 1x ao dia · Dispositivos: SVD',2],
- ['Urgência informada pela família','🟡 Hoje',1],['Responsável sugerido (IA)','Enfermagem',1]];
-function modal(phase,cur){$('mod').innerHTML=`<div class="mh"><span class="x" id="mx">×</span><b>S-0008 · Vômitos após o jantar e recusa de líquidos</b> <span class="chip" style="background:var(--amb);vertical-align:3px">🟡 Hoje</span><small>Central de Cuidado · Fase atual: <b id="mph" style="font-size:12px">${phase}</b> · criado há 1 min pelo bot</small></div>
- <div class="mb"><div class="ml"><div class="cur"><div class="sec" id="cph">Campos da fase ${phase}</div><div id="cf">${cur}</div></div><div class="sec">Formulário inicial</div><div class="g2">${FORM.map(([l,v,w])=>`<div class="fd" style="grid-column:span ${w}"><label>${l}</label><div class="v">${l==='Paciente'||l==='Cuidador solicitante'?v:esc(v)}</div></div>`).join('')}</div></div>
- <div class="mr"><div class="sec">Mover card para a fase</div><div class="mv" id="mv"></div><div class="sec">Comentários</div><div id="cms"><div class="cm"><small>Bot Vilma · 19:44</small>Card criado a partir do Telegram.</div></div></div></div>`;mvs(phase)}
-function mvs(phase){$('mv').innerHTML=['Aguardando equipe','Em atendimento','Aguardando família','Ligação agendada','Respondido','Resolvido'].filter(p=>p!==phase).map(p=>`<div data-p="${p}">${p}</div>`).join('')}
-const F_AE=`<div class="g2"><div class="fd"><label>Urgência revisada pela equipe</label><div class="sel" id="urev">Selecionar</div></div><div class="fd"><label>Responsável definido</label><div class="sel" id="rdef">Selecionar</div></div></div>`;
-const F_EA=`<div class="fd"><label>Resposta para a família</label><div class="ta" id="resp"></div></div><div class="g2"><div class="fd"><label>Preferir conversa ao vivo</label><div class="rad"><span>Sim</span><span class="on">Não</span></div></div><div class="fd"><label>Pedido da equipe à família</label><div class="sel" style="color:#9aa0ad">—</div></div></div>`;
+const FORM=[['Request code','R-0008 · Vomiting after dinner and refusing fluids',2],['Patient','<span class="rec">Helena Sample Souza</span>',1],['Requesting caregiver','<span class="rec">Daughter (fictional)</span>',1],['Source','Family',1],['Suggested type','Symptom',1],
+ ['Original message','Daughter: Mom threw up twice after dinner\nDaughter: and she won\'t drink water\nDaughter: I gave the ondansetron at 8 am. It started around 7 pm and it was just those two times.',2],
+ ['AI summary','Family reports the patient vomited twice after dinner, starting around 7 pm, and is refusing water. Ondansetron given at 8 am.',2],
+ ['Chart context','Medications: Morphine 10 mg every 4 h; Ondansetron 8 mg every 8 h if nauseous; Lactulose 15 ml once a day · Devices: Urinary catheter',2],
+ ['Urgency set by family','🟡 Today',1],['Suggested owner (AI)','Nursing',1]];
+function modal(phase,cur){$('mod').innerHTML=`<div class="mh"><span class="x" id="mx">×</span><b>R-0008 · Vomiting after dinner and refusing fluids</b> <span class="chip" style="background:var(--amb);vertical-align:3px">🟡 Today</span><small>Care Hub · Current phase: <b id="mph" style="font-size:12px">${phase}</b> · created 1 min ago by the bot</small></div>
+ <div class="mb"><div class="ml"><div class="cur"><div class="sec" id="cph">${phase} fields</div><div id="cf">${cur}</div></div><div class="sec">Start form</div><div class="g2">${FORM.map(([l,v,w])=>`<div class="fd" style="grid-column:span ${w}"><label>${l}</label><div class="v">${l==='Patient'||l==='Requesting caregiver'?v:esc(v)}</div></div>`).join('')}</div></div>
+ <div class="mr"><div class="sec">Move card to phase</div><div class="mv" id="mv"></div><div class="sec">Comments</div><div id="cms"><div class="cm"><small>Vilma bot · 7:44 PM</small>Card created from Telegram.</div></div></div></div>`;mvs(phase)}
+function mvs(phase){$('mv').innerHTML=['Waiting for team','In progress','Waiting for family','Call scheduled','Answered','Resolved'].filter(p=>p!==phase).map(p=>`<div data-p="${p}">${p}</div>`).join('')}
+const F_AE=`<div class="g2"><div class="fd"><label>Urgency reviewed by team</label><div class="sel" id="urev">Select</div></div><div class="fd"><label>Assigned owner</label><div class="sel" id="rdef">Select</div></div></div>`;
+const F_EA=`<div class="fd"><label>Answer to family</label><div class="ta" id="resp"></div></div><div class="g2"><div class="fd"><label>Prefer a live conversation</label><div class="rad"><span>Yes</span><span class="on">No</span></div></div><div class="fd"><label>Team request to family</label><div class="sel" style="color:#9aa0ad">—</div></div></div>`;
 
-function report(){$('rep').innerHTML=`<h2>Relatório do paciente: Helena Ficticia Souza</h2>
-<p>Prontuário TESTE-0001 · Período 06/12 19:00 a 07/12 07:00 · gerado por Dra. Exemplo, plantão diurno</p>
-<p><span class="ok">✓</span> Integridade da trilha: 51 eventos verificados, cadeia íntegra</p>
-<h3>Plano de cuidados</h3><p>Metas: conforto e controle de sintomas em casa · Diretivas antecipadas registradas · Local preferido: domicílio · PPS 40%</p>
-<h3>Requer atenção</h3><table><tr><th>Urgência</th><th>Pedido</th><th>Assunto</th><th>Fase</th><th>Situação</th></tr>
-<tr><td>🔴 Urgente agora</td><td>#S-0009</td><td>Falta de ar intensa</td><td>Em atendimento</td><td>primeira ação em 6 min (prazo 30 min)</td></tr>
-<tr><td>🟡 Hoje</td><td>#S-0008</td><td>Vômitos após o jantar e recusa de líquidos</td><td>Aguardando equipe</td><td>família complementou às 21:15</td></tr>
-<tr><td>📋 Equipe</td><td>#S-0007</td><td>Exames de controle</td><td>Avaliação de exames</td><td>possível pendência: potássio (sugestão IA, conferir)</td></tr></table>
-<h3>Panorama do período</h3><p>43 interações · 5 pedidos novos · mediana até a primeira ação da equipe: 27 min · dentro do prazo: 2/2 · urgências revisadas com divergência: 0</p>
-<h3>Linha do tempo (trecho)</h3><table><tr><th>Hora</th><th>Quem</th><th>Evento</th></tr>
-<tr><td>19:42</td><td>Filha</td><td>abriu #S-0008 · urgência 🟡</td></tr><tr><td>19:43</td><td>IA</td><td>3 perguntas de complemento</td></tr><tr><td>20:41</td><td>Enfermagem</td><td>resposta entregue a 3 cuidadores</td></tr><tr><td>23:05</td><td>Filha</td><td>abriu #S-0009 · 🔴 · plano de crise exibido</td></tr></table>`}
+function report(){$('rep').innerHTML=`<h2>Patient report: Helena Sample Souza</h2>
+<p>Record TEST-0001 · Period Dec 6 7:00 PM to Dec 7 7:00 AM · generated by Dr. Sample, day shift</p>
+<p><span class="ok">✓</span> Audit trail integrity: 51 events verified, chain intact</p>
+<h3>Care plan</h3><p>Goals: comfort and symptom control at home · Advance directives recorded · Preferred place: home · PPS 40%</p>
+<h3>Needs attention</h3><table><tr><th>Urgency</th><th>Request</th><th>Subject</th><th>Phase</th><th>Status</th></tr>
+<tr><td>🔴 Urgent now</td><td>#R-0009</td><td>Severe breathlessness</td><td>In progress</td><td>first action after 6 min (deadline 30 min)</td></tr>
+<tr><td>🟡 Today</td><td>#R-0008</td><td>Vomiting after dinner and refusing fluids</td><td>Waiting for team</td><td>family added information at 9:15 PM</td></tr>
+<tr><td>📋 Team</td><td>#R-0007</td><td>Follow-up lab tests</td><td>Lab results under review</td><td>possibly missing: potassium (AI suggestion, check)</td></tr></table>
+<h3>Period overview</h3><p>43 interactions · 5 new requests · median time to the team's first action: 27 min · within deadline: 2/2 · urgencies changed after review: 0</p>
+<h3>Timeline (excerpt)</h3><table><tr><th>Time</th><th>Who</th><th>Event</th></tr>
+<tr><td>7:42 PM</td><td>Daughter</td><td>opened #R-0008 · urgency 🟡</td></tr><tr><td>7:43 PM</td><td>AI</td><td>3 follow-up questions</td></tr><tr><td>8:41 PM</td><td>Nursing</td><td>answer delivered to 3 caregivers</td></tr><tr><td>11:05 PM</td><td>Daughter</td><td>opened #R-0009 · 🔴 · crisis plan shown</td></tr></table>`}
 
-function reset(){chat().innerHTML='';document.querySelector('.url').textContent='app.pipefy.com/pipes/307458337';seed();$('scrim').classList.remove('on');$('rep').classList.remove('on');$('toast').classList.remove('on');unsub();
-  $('who').textContent="Caregiver's phone · Filha";clock('19:41');cap('','');$('intro').classList.remove('hide');$('outro').classList.add('hide');
-  pill('Hoje');bubble('in','Pronto, Filha! Você está vinculada ao cuidado de Helena.\n\nEscreva sua dúvida ou pedido. Pode mandar fotos e PDF.','09:12');report()}
+function reset(){chat().innerHTML='';document.querySelector('.url').textContent='app.pipefy.com/pipes';seed();$('scrim').classList.remove('on');$('rep').classList.remove('on');$('toast').classList.remove('on');unsub();
+  $('who').textContent="Caregiver's phone · Daughter";clock('7:41');cap('','');$('intro').classList.remove('hide');$('outro').classList.add('hide');
+  pill('Today');bubble('in',"All set, Daughter! You're now linked to Helena's care.\n\nWrite your question or request. You can send photos and PDFs.",'9:12 AM');report()}
 
 async function run(my){
   const live=()=>my===token;
   reset();await sleep(3400);if(!live())return;$('intro').classList.add('hide');await sleep(500);
 
-  cap(1,'A caregiver writes. Messages sent in a row become one request.');clock('19:42');
-  await say('A mãe vomitou duas vezes depois do jantar','19:42');
-  await say('e não quer beber água','19:42');
-  sub('“Mom threw up twice after dinner” · “and she won’t drink water”');
-  await bot('Recebido. Qual a urgência?','19:42',700);const k1=kb([['🔴 Agora','🟡 Hoje','🟢 Pode esperar']]);await sleep(900);
-  if(!live())return;await tap(k1,'🟡');unsub();
-  await bot('Urgência: 🟡 Hoje','19:42',400);
-  await bot('Se quiser acrescentar algo, pode mandar agora. Em instantes organizo o pedido.','19:42',500);
+  cap(1,'A caregiver writes. Messages sent in a row become one request.');clock('7:42');
+  await say('Mom threw up twice after dinner','7:42 PM');
+  await say("and she won't drink water",'7:42 PM');
+  await bot('Got it. How urgent is it?','7:42 PM',700);const k1=kb([['🔴 Now','🟡 Today','🟢 Can wait']]);await sleep(900);
+  if(!live())return;await tap(k1,'🟡');
+  await bot('Urgency: 🟡 Today','7:42 PM',400);
+  await bot("If you want to add anything, send it now. I'll organize the request in a moment.",'7:42 PM',500);
   await sleep(1000);if(!live())return;
 
   cap(2,'After 60 s of silence, Claude asks what the team will need. It never gives clinical advice.');
-  pill('1 minuto depois');clock('19:43');
-  await bot('Para a equipe entender melhor:\n• Vocês já deram a ondansetrona hoje? Se sim, a que horas foi?\n• Desde quando ela não está querendo beber água?\n• Ela vomitou outras vezes hoje, antes do jantar, ou foram só essas duas?\n\nSe não puder responder agora, tudo bem: em 10 minutos envio o pedido assim mesmo.','19:43',600);
-  sub('Did you give the ondansetron today, and when? · Since when has she refused water? · Any other episodes today?','Claude’s follow-up questions, in English');
-  await sleep(3800);unsub();if(!live())return;
-  await say('Dei a ondansetrona às 8h. Começou umas 19h e foram só essas duas vezes.','19:44');
-  await bot('Pronto. O pedido #S-0008 foi enviado à equipe. A resposta chega aqui para todos os cuidadores.','19:45',1200);
+  pill('1 minute later');clock('7:43');
+  await bot("To help the team understand:\n• Did you give her the ondansetron today? If so, at what time?\n• Since when has she not wanted to drink water?\n• Did she vomit at other times today, before dinner, or just these two?\n\nIf you can't answer now, that's fine: in 10 minutes I'll send the request as it is.",'7:43 PM',600);
+  await sleep(3800);if(!live())return;
+  await say('I gave the ondansetron at 8 am. It started around 7 pm and it was just those two times.','7:44 PM');
+  await bot('Done. Request #R-0008 was sent to the team. The answer will arrive here for every caregiver.','7:45 PM',1200);
   await sleep(900);if(!live())return;
 
   cap(3,'A card lands in Pipefy: neutral AI summary, chart context and the family’s urgency.');
-  const c8=card('S-0008','Vômitos após o jantar e recusa de líquidos','y',['Paciente: Helena Ficticia Souza','Responsável sugerido (IA): Enfermagem'],'Aguardando equipe','agora');c8.classList.add('glow');
-  await toast('Novo card em Aguardando equipe · S-0008',1800);
-  await click(c8);c8.classList.remove('glow');modal('Aguardando equipe',F_AE);$('scrim').classList.add('on');await sleep(1500);
+  const c8=card('R-0008','Vomiting after dinner and refusing fluids','y',['Patient: Helena Sample Souza','Suggested owner (AI): Nursing'],'Waiting for team','now');c8.classList.add('glow');
+  await toast('New card in Waiting for team · R-0008',1800);
+  await click(c8);c8.classList.remove('glow');modal('Waiting for team',F_AE);$('scrim').classList.add('on');await sleep(1500);
   await point($('mod').querySelector('.g2:last-child .fd:nth-child(7)'));await sleep(2600);if(!live())return;
 
   cap(4,'The nurse reviews urgency and owner, writes the answer, and moves the card.');
-  await click($('urev'));$('urev').textContent='🟡 Hoje';await sleep(300);
-  await click($('rdef'));$('rdef').textContent='Enfermagem';await sleep(400);
-  await click($('mv').querySelector('[data-p="Em atendimento"]'));$('mph').textContent='Em atendimento';$('cph').textContent='Campos da fase Em atendimento';$('cf').innerHTML=F_EA;mvs('Em atendimento');move('S-0008','Em atendimento');
+  await click($('urev'));$('urev').textContent='🟡 Today';await sleep(300);
+  await click($('rdef'));$('rdef').textContent='Nursing';await sleep(400);
+  await click($('mv').querySelector('[data-p="In progress"]'));$('mph').textContent='In progress';$('cph').textContent='In progress fields';$('cf').innerHTML=F_EA;mvs('In progress');move('R-0008','In progress');
   await point($('resp'));
-  const answer='Pode dar mais uma ondansetrona agora (8 mg). Ofereça líquidos em pequenos goles a cada 15 minutos. Se vomitar de novo nas próximas 2 horas, escrevam aqui.';
-  sub('“She can take another ondansetron now (8 mg). Offer small sips every 15 minutes. If she vomits again in the next 2 hours, write here.”','The nurse’s answer');
+  const answer='She can take another ondansetron now (8 mg). Offer fluids in small sips every 15 minutes. If she vomits again in the next 2 hours, write here.';
   await typeTo($('resp'),answer,16);await sleep(500);if(!live())return;
-  const go=$('mv').querySelector('[data-p="Respondido"]');go.classList.add('go');await click(go);unsub();
-  $('mph').textContent='Respondido';move('S-0008','Respondido');mvs('Respondido');$('cph').textContent='Campos da fase Respondido';$('cf').innerHTML='<div class="fd"><label>Resposta para a família</label><div class="v">'+answer+'</div></div><div class="fd"><label>Entregue aos cuidadores em</label><div class="v">07/12/2026 20:41 · 3 cuidadores</div></div>';
-  $('cms').insertAdjacentHTML('beforeend','<div class="cm"><small>Bot Vilma · 20:41</small>Resposta entregue a 3 cuidadores.</div>');
+  const go=$('mv').querySelector('[data-p="Answered"]');go.classList.add('go');await click(go);
+  $('mph').textContent='Answered';move('R-0008','Answered');mvs('Answered');$('cph').textContent='Answered fields';$('cf').innerHTML='<div class="fd"><label>Answer to family</label><div class="v">'+answer+'</div></div><div class="fd"><label>Delivered to caregivers at</label><div class="v">12/07/2026 8:41 PM · 3 caregivers</div></div>';
+  $('cms').insertAdjacentHTML('beforeend','<div class="cm"><small>Vilma bot · 8:41 PM</small>Answer delivered to 3 caregivers.</div>');
   await sleep(1300);await click($('mx'));$('scrim').classList.remove('on');await sleep(500);if(!live())return;
 
-  cap(5,'The answer reaches every caregiver linked to the patient. Nobody retells the story.');clock('20:41');
-  await bot('Resposta da equipe (Enfermagem) sobre o pedido #S-0008:\n\n'+answer,'20:41',300);
-  await toast('Entregue a Filha, Filho e Cuidadora pelo Telegram',2400);if(!live())return;
+  cap(5,'The answer reaches every caregiver linked to the patient. Nobody retells the story.');clock('8:41');
+  await bot('Answer from the team (Nursing) about request #R-0008:\n\n'+answer,'8:41 PM',300);
+  await toast('Delivered to Daughter, Son and the hired caregiver on Telegram',2400);if(!live())return;
 
   cap(6,'A follow-up joins the open request instead of creating a duplicate. The AI suggests, the family confirms.');
-  $('who').textContent="Another caregiver's phone · Filho";chat().innerHTML='';pill('Hoje');clock('21:15');
-  bubble('in','Resposta da equipe (Enfermagem) sobre o pedido #S-0008:\n\n'+answer,'20:41');await sleep(1200);
-  await say('Ela vomitou de novo agora há pouco','21:15');
-  sub('“She threw up again just now.”');
-  await bot('Parece ser sobre o pedido #S-0008 (Vômitos após o jantar e recusa de líquidos). Confirme:','21:15',900);
-  const k2=kb([['#S-0008 · Vômitos após o jantar'],['É um assunto novo']]);await sleep(900);if(!live())return;
-  await tap(k2,'#S-0008');unsub();
-  await bot('Certo, vou juntar ao pedido #S-0008. Se quiser, mande mais detalhes agora. Em 1 minuto envio tudo para a equipe.','21:15',400);
-  await sleep(900);pill('1 minuto depois');
-  await bot('Pronto. Juntei ao pedido #S-0008 e avisei a equipe.','21:16',500);
-  move('S-0008','Aguardando equipe');const kk=$('kS-0008');kk.classList.add('glow');kk.querySelector('.ago').textContent='reaberto · 1 comentário';
-  await toast('Comentário em S-0008 · Mensagem da família (Filho): Ela vomitou de novo agora há pouco. Card voltou para Aguardando equipe.',3200);kk.classList.remove('glow');if(!live())return;
+  $('who').textContent="Another caregiver's phone · Son";chat().innerHTML='';pill('Today');clock('9:15');
+  bubble('in','Answer from the team (Nursing) about request #R-0008:\n\n'+answer,'8:41 PM');await sleep(1200);
+  await say('She threw up again just now','9:15 PM');
+  await bot("This looks like it's about request #R-0008 (Vomiting after dinner and refusing fluids). Please confirm:",'9:15 PM',900);
+  const k2=kb([['#R-0008 · Vomiting after dinner'],["It's a new subject"]]);await sleep(900);if(!live())return;
+  await tap(k2,'#R-0008');
+  await bot("OK, I'll add it to request #R-0008. Send more details now if you like. In 1 minute I'll pass everything to the team.",'9:15 PM',400);
+  await sleep(900);pill('1 minute later');
+  await bot('Done. I added it to request #R-0008 and let the team know.','9:16 PM',500);
+  move('R-0008','Waiting for team');const kk=$('kR-0008');kk.classList.add('glow');kk.querySelector('.ago').textContent='reopened · 1 comment';
+  await toast('Comment on R-0008 · Message from the family (Son): She threw up again just now. Card moved back to Waiting for team.',3200);kk.classList.remove('glow');if(!live())return;
 
   cap(7,'In an emergency, the team’s own crisis plan appears at once. No AI on this path.');
-  $('who').textContent="Caregiver's phone · Filha";chat().innerHTML='';pill('Hoje');clock('23:05');
-  await say('Ela está com muita falta de ar','23:05');
-  sub('“She is very short of breath.”');
-  await bot('Recebido. Qual a urgência?','23:05',600);const k3=kb([['🔴 Agora','🟡 Hoje','🟢 Pode esperar']]);await sleep(700);
+  $('who').textContent="Caregiver's phone · Daughter";chat().innerHTML='';pill('Today');clock('11:05');
+  await say("She's very short of breath",'11:05 PM');
+  await bot('Got it. How urgent is it?','11:05 PM',600);const k3=kb([['🔴 Now','🟡 Today','🟢 Can wait']]);await sleep(700);
   if(!live())return;await tap(k3,'🔴');
-  await bot('Urgência: 🔴 Urgente agora','23:05',300);
-  await bot('Orientação da equipe para Helena:\n\nLigar para o plantão da equipe de paliativos (0000-0000, fictício) antes de chamar o SAMU. Dor forte: dose de resgate conforme receita. Chamar SAMU 192 se houver sangramento intenso, convulsão ou queda com trauma.','23:05',300);
-  sub('Fixed text written by the team for this patient: call the palliative on-call line first; call 192 for heavy bleeding, seizure or a fall with injury.','Crisis plan, in English');
-  const c9=card('S-0009','Falta de ar intensa','r',['Paciente: Helena Ficticia Souza','Responsável sugerido (IA): Médico'],'Aguardando equipe','agora');c9.classList.add('glow','hot');
-  await toast('🔴 S-0009 · e-mail enviado ao plantão',2400);
-  await bot('Pronto. O pedido #S-0009 foi enviado à equipe. A resposta chega aqui para todos os cuidadores.','23:05',400);
+  await bot('Urgency: 🔴 Urgent now','11:05 PM',300);
+  await bot("The team's plan for Helena:\n\nCall the palliative team's on-call line (0000-0000, fictional) before calling an ambulance. Severe pain: rescue dose as prescribed. Call emergency services if there is heavy bleeding, a seizure or a fall with injury.",'11:05 PM',300);
+  sub('Fixed text written by the team for this patient. The AI is not involved.','Crisis plan');
+  const c9=card('R-0009','Severe breathlessness','r',['Patient: Helena Sample Souza','Suggested owner (AI): Physician'],'Waiting for team','now');c9.classList.add('glow','hot');
+  await toast('🔴 R-0009 · email sent to the on-call clinician',2400);
+  await bot('Done. Request #R-0009 was sent to the team. The answer will arrive here for every caregiver.','11:05 PM',400);
   await sleep(2200);unsub();c9.classList.remove('glow','hot');if(!live())return;
 
   cap(8,'At shift change, one command builds an audited report of everything that happened.');
-  $('rep').classList.add('on');document.querySelector('.url').textContent='vilma · relatorio-plantao.md (python -m vilma.relatorio --horas 12)';
-  sub('Patient report: care plan, what needs attention, response times and a tamper-evident timeline. AI-generated content is always flagged.','What the incoming doctor reads');await sleep(1200);await point($('rep').querySelector('table'));await sleep(5200);if(!live())return;
+  $('rep').classList.add('on');document.querySelector('.url').textContent='vilma · shift-report.md (python -m vilma.report --hours 12)';
+  sub('Care plan, what needs attention, response times and a tamper-evident timeline. AI-generated content is always flagged.','What the incoming clinician reads');await sleep(1200);await point($('rep').querySelector('table'));await sleep(5200);if(!live())return;
 
   unsub();cap('','');$('outro').classList.remove('hide');await sleep(4500);
   window.demoDone=true;

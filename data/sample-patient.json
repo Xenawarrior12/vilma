@@ -1,0 +1,35 @@
+{
+  "_notice": "FICTIONAL PATIENT. Synthetic data for testing. Never use real data.",
+  "name": "Helena Sample Souza",
+  "birth_date": "1951-03-14",
+  "sex": "F",
+  "record_number": "TEST-0001",
+  "referred_by": "Clinical oncology",
+  "primary_diagnosis": "Pancreatic cancer",
+  "secondary_diagnoses": ["Liver metastases"],
+  "comorbidities": ["Hypertension", "Type 2 diabetes"],
+  "past_treatments": ["Chemotherapy"],
+  "symptoms_and_care": ["Abdominal pain", "Nausea", "Constipation", "Loss of appetite"],
+  "devices": ["Urinary catheter"],
+  "medications": [
+    {"name": "Morphine", "dose": "10 mg", "schedule": "every 4 h"},
+    {"name": "Ondansetron", "dose": "8 mg", "schedule": "every 8 h if nauseous"},
+    {"name": "Lactulose", "dose": "15 ml", "schedule": "once a day"},
+    {"name": "Metformin", "dose": "500 mg", "schedule": "every 12 h"}
+  ],
+  "pps": 40,
+  "pps_date": "2026-12-01",
+  "care_plan": {
+    "goals": "Comfort and symptom control at home. Priority: pain and nausea under control, avoid unwanted hospital admissions.",
+    "advance_directives": "Recorded in the chart on 2026-12-01 (fictional): does not want CPR or intubation; wants to stay at home.",
+    "preferred_place": "Home",
+    "crisis_plan": "Call the palliative team's on-call line (fictional number 0000-0000) before calling an ambulance. Severe pain: rescue dose as prescribed. Call emergency services if there is heavy bleeding, a seizure or a fall with injury.",
+    "updated_at": "2026-12-01"
+  },
+  "attending_clinician": "Dr. Sample (fictional)",
+  "referral_date": "2026-12-01",
+  "caregivers": [
+    {"name": "Son (fictional)", "relationship": "Child", "telegram_id": "1000001", "email": "son.sample@example.com", "active": true},
+    {"name": "Daughter (fictional)", "relationship": "Child", "telegram_id": "1000002", "email": "daughter.sample@example.com", "active": true}
+  ]
+}
