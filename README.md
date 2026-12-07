@@ -125,6 +125,13 @@ The next stage has two goals: **validate the product with the people who would u
 
 **Integrations.** The bot already talks to Telegram, Pipefy and Google Calendar. The same pattern extends to the tools teams already use: email (requests and answers by email for families who prefer it, alerts to the on-call clinician), WhatsApp Business, hospital records and scheduling systems, and messaging tools used inside the team.
 
+**Hosting and a self-serve demo.** Today the bot runs on the author's computer: it works only while that machine is on and connected. The next step is to move it to a small always-on server (a cloud virtual machine or a container service), with the tokens kept in the host's secret store and Telegram webhooks instead of polling. On top of that comes a public demo mode, so anyone can try the family side without a call:
+
+- a separate demo bot and Pipefy pipe, isolated from any real team;
+- a simulated team that answers each request after a short delay, so the full loop is visible;
+- usage limits per person and a monthly cap on Claude API spend;
+- demo data wiped every day, and a notice that the demo is not for real health information.
+
 **Biggest risk:** team adoption, not AI quality. If the clinical team does not work from the Pipefy board, a better model does not matter, which is why step 1 comes before any further AI work.
 
 **Candidate AI work, gated by the pilot:** retrieval over the team's own protocols and FAQs (administrative answers for families with cited sources; reply drafts for the team to approve), and cost and latency tuning measured against the eval set.
