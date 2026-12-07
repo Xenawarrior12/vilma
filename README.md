@@ -7,8 +7,10 @@ The family asks in Telegram, an AI organizes the request, the team decides and a
 
 Working prototype built as an AI product management case study. All patient and family data are fictional.
 
-- **Overview page:** [docs/index.html](docs/index.html) (served by GitHub Pages)
-- **Demo video (80 s):** [docs/examples/vilma-demo.mp4](docs/examples/vilma-demo.mp4) · interactive version: [docs/demo.html](docs/demo.html)
+[![Watch the 80-second demo](docs/examples/vilma-demo-poster.png)](https://xenawarrior12.github.io/vilma/examples/vilma-demo.mp4)
+
+- **Overview page:** [xenawarrior12.github.io/vilma](https://xenawarrior12.github.io/vilma/)
+- **Demo video (80 s):** [watch in the browser](https://xenawarrior12.github.io/vilma/examples/vilma-demo.mp4) ([file](docs/examples/vilma-demo.mp4)) · interactive version: [docs/demo.html](docs/demo.html)
 - **PRD:** [docs/PRD.md](docs/PRD.md)
 
 ## Why
